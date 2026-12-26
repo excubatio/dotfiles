@@ -155,6 +155,14 @@ make_fixture() { # name [date-for-the-sync-log-mtime]
   mkdir -p "$STATE/files-sync"
   printf '{"runDate": "%s", "outcome": "ok", "reason": null, "counts": {"listed": 3, "present": 3, "copied": 0, "failed": 0, "conflicts": 0}, "bytesCopied": 0, "conflicts": [], "failedFiles": [], "lastSuccessAt": "%s 06:00", "finishedAt": "%s 06:01:00"}\n' \
     "$sync_date" "$sync_date" "$sync_date" >"$STATE/files-sync/last-run.json"
+  # A healthy push-callback store so the callback-age check is quiet by
+  # default: one phone message per dedicated runner session yesterday
+  # morning (the push-callback cases seed their own ages).
+  if command -v python3 >/dev/null 2>&1; then
+    AH_NOW="$(TZ='America/New_York' date -d "$sync_date -1 days 09:00" \
+      '+%F %H:%M')"
+    seed_sessions 0 0 0
+  fi
 }
 
 # Stub commands: every system source the checker touches is faked to a
@@ -357,6 +365,43 @@ seed_baseline() {
   mkdir -p "$STATE/automation-health"
   printf '{"firstSeen": {"Sale Watch scan": "2026-11-01", "GitHub Security Issues review": "2026-11-01", "Cyber Security Morning Brief": "2026-11-01", "Weekly Market Wrap": "2026-11-01", "Morning Brief": "2026-11-01", "Personal Reporter digest": "2026-11-01", "GitHub Standards Audit": "2026-11-01", "Automation Health": "2026-11-01", "Week Ahead Preview": "2026-11-01"}, "open": {}, "resolved": []}\n' \
     >"$STATE/automation-health/alerts.json"
+}
+
+seed_sessions() { # gf note gmail — days since each session's last phone
+  # message ("none" = a non-phone message only; the DB is recreated).
+  # AH_NOW is parsed as Eastern December time (EST, -5), matching the
+  # suite's fixed December clocks.
+  local db="$HOME_DIR/.local/share/opencode/opencode.db"
+  rm -f "$db"
+  mkdir -p "$(dirname "$db")"
+  python3 - "$db" "${AH_NOW:-}" "$1" "$2" "$3" <<'PYEOF'
+import datetime, sqlite3, sys
+
+db = sys.argv[1]
+now = datetime.datetime.strptime(sys.argv[2], "%Y-%m-%d %H:%M").replace(
+    tzinfo=datetime.timezone(datetime.timedelta(hours=-5))).timestamp()
+con = sqlite3.connect(db)
+con.execute("create table session_message (id text, session_id text,"
+            " type text, seq integer, time_created integer,"
+            " time_updated integer, data text)")
+i = 0
+for sid, age in (
+    ("ses_github_fixer", sys.argv[3]),
+    ("ses_note_taker", sys.argv[4]),
+    ("ses_gmail_manager", sys.argv[5]),
+):
+    if age == "none":
+        ms, data = 0, '{"time":{"created":1},"text":"Scheduled run"}'
+    else:
+        ms = int((now - int(age) * 86400) * 1000)
+        data = ('{"metadata":{"notification":{"callbackURL":"https://x"}},'
+                '"time":{"created":1},"text":"hi"}')
+    con.execute("insert into session_message values (?,?,?,?,?,?,?)",
+                (f"m{i}", sid, "user", i, ms, ms, data))
+    i += 1
+con.commit()
+con.close()
+PYEOF
 }
 
 write_state() { # slug json
@@ -1231,6 +1276,75 @@ AH_NOW="$SATURDAY 11:00"
 run_check backstop-failed
 assert_finding "a failed backstop result warns" \
   "backstop:failed-result" "$OUT"
+
+# 43. Push callbacks: a session's failure alert reaches the phone through
+#     a push callback that expires 30 days after the last message sent
+#     to the session from the phone; nothing checked that, so a lapsed
+#     callback was noticed only after a failed alert (issue #93). An
+#     expired callback is critical.
+make_fixture pc-expired "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+seed_sessions 35 1 1
+AH_NOW="$SATURDAY 11:00"
+run_check pc-expired
+assert_finding "an expired push callback is flagged" \
+  "push-callback:ses_github_fixer:age" "$OUT"
+assert_contains "an expired push callback is critical" \
+  '"id":"push-callback:ses_github_fixer:age","severity":"critical"' \
+  "$(findings_raw)"
+
+# 44. Push callbacks: 25-29 days warns without escalating.
+make_fixture pc-near "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+seed_sessions 1 27 1
+AH_NOW="$SATURDAY 11:00"
+run_check pc-near
+assert_finding "a near-expiry push callback warns" \
+  "push-callback:ses_note_taker:age" "$OUT"
+assert_contains "a 27-day push callback stays a warning" \
+  '"id":"push-callback:ses_note_taker:age","severity":"warning"' \
+  "$(findings_raw)"
+
+# 45. Push callbacks: a recent phone message stays quiet.
+make_fixture pc-fresh "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+seed_sessions 5 5 5
+AH_NOW="$SATURDAY 11:00"
+run_check pc-fresh
+assert_absent_finding "a recent push callback stays quiet" \
+  "push-callback:" "$OUT"
+
+# 46. Push callbacks: a session with no phone message on record (never
+#     messaged, or a re-import that lost the thread) is recorded as a
+#     system fact, not an emailed warning — the callback may still be
+#     attached, so expiry protection starts once a message is dated.
+make_fixture pc-unknown "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+seed_sessions 1 1 none
+AH_NOW="$SATURDAY 11:00"
+run_check pc-unknown
+assert_absent_finding "an undated push callback stays out of the findings" \
+  "push-callback:" "$OUT"
+
+# 47. Push callbacks: an unreadable session store degrades to a warning
+#     instead of failing the rest of the audit.
+make_fixture pc-unavailable "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+rm -rf "$HOME_DIR/.local/share/opencode"
+AH_NOW="$SATURDAY 11:00"
+run_check pc-unavailable
+assert_finding "an unreadable session store warns" \
+  "push-callback:unavailable" "$OUT"
 
 # Summary
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
