@@ -281,6 +281,17 @@ writes is a trash or an approved filter.
   needs a decision. (The weekday recruiter sweep ran here from
   2026-12-19 to 2026-12-20; Grok Bot owns it again.)
 
+2026-12-25 incident: deleting the `gmail-manager` agent did not clear
+the `agent` pin on the dedicated `ses_gmail_manager` session, so every
+`opencode run --session` failed with `Agent not found: "gmail-manager"`
+and all three Friday fires died before the model ran. Skill runners
+never pass `--agent`; the pin came from the agent-era runs. The fix —
+relevant to any dedicated session whose agent was removed — was
+export-session, delete, re-import with `info.agent` omitted (PATCH and
+`session.switchAgent` cannot clear it; `null` is rejected), preserving
+the thread and the push callback. Backup:
+`~/.local/state/gmail-cleanup/session-backup-2026-12-25.json`.
+
 State: `$HOME/.local/state/gmail-cleanup/` with the
 `{"date", "status", "notes"}` run-state in the canonical shape (written
 only after the routine finished, so later same-day fires exit after one
@@ -365,7 +376,8 @@ start opencode.service`). ubuntu-setup-scripts provisions an
   only over 36 hours means the next window did not reboot), failed
   systemd units, the `reboot-window`, `server-maintenance`,
   `apt-daily-upgrade`, `server-update`, `projects-sync`, `files-sync`,
-  and `automation-health-backstop` timers (a timer that has
+  `opencode-reconcile`, and `automation-health-backstop` timers (a timer
+  that has
   never fired is flagged only when it also has no scheduled next
   trigger — a newly provisioned timer with a future first fire is
   healthy), the `server-update.service` last run result, Docker

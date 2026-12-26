@@ -172,6 +172,10 @@ make_stubs() {
   local files_sync_timer="${STUB_FILES_SYNC_TIMER-active}"
   local watchtower_timer="${STUB_WATCHTOWER_TIMER-active}"
   local watchtower_result="${STUB_WATCHTOWER_RESULT-success}"
+  local reconcile_timer="${STUB_RECONCILE_TIMER-active}"
+  local reconcile_enabled="${STUB_RECONCILE_ENABLED-enabled}"
+  local reconcile_next="${STUB_RECONCILE_NEXT-Sat 2026-12-26 11:15:00 EST}"
+  local reconcile_result="${STUB_RECONCILE_RESULT-success}"
   local gh_auth="${STUB_GH_AUTH-ok}"
   local upd_timer_state="${STUB_SERVER_UPDATE_STATE-active}"
   local upd_enabled="${STUB_SERVER_UPDATE_ENABLED-enabled}"
@@ -237,6 +241,11 @@ case "\$*" in
   *"is-active files-sync.timer"*) echo "$files_sync_timer" ;;
   *"is-active watchtower.timer"*) echo "$watchtower_timer" ;;
   *"--user show watchtower.service -p Result"*) echo "$watchtower_result" ;;
+  *"is-active opencode-reconcile.timer"*) echo "$reconcile_timer" ;;
+  *"is-enabled opencode-reconcile.timer"*) echo "$reconcile_enabled" ;;
+  *"show opencode-reconcile.timer -p NextElapseUSecRealtime"*) echo "$reconcile_next" ;;
+  *"show opencode-reconcile.timer -p NextElapseUSecMonotonic"*) echo "$reconcile_next" ;;
+  *"show opencode-reconcile.service -p Result"*) echo "$reconcile_result" ;;
   *"--user is-active obsidian-sync.service"*) echo "$obs_state" ;;
   *"--user is-enabled obsidian-sync.service"*) echo "$obs_enabled" ;;
   *"--user is-active automation-health-backstop.timer"*) echo "$backstop_state" ;;
@@ -938,6 +947,60 @@ AH_NOW="$SATURDAY 11:00"
 run_check gh-healthy
 assert_absent_finding "an authenticated gh token stays quiet" \
   "gh-auth" "$OUT"
+
+# 25h. opencode-reconcile: a missing or inactive timer warns — the
+#      self-heal that brings a forked daemon back under the supervised
+#      unit, so its schedule failing silently strands that reconcile.
+make_fixture rec-timer-inactive "$SATURDAY"
+STUB_RECONCILE_TIMER="inactive" make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+AH_NOW="$SATURDAY 11:00"
+run_check rec-timer-inactive
+assert_finding "an inactive opencode-reconcile timer warns" \
+  "timer:opencode-reconcile.timer:inactive" "$OUT"
+
+# 25i. opencode-reconcile: a timer that would not survive a reboot warns.
+make_fixture rec-disabled "$SATURDAY"
+STUB_RECONCILE_ENABLED="disabled" make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+AH_NOW="$SATURDAY 11:00"
+run_check rec-disabled
+assert_finding "a disabled opencode-reconcile timer warns" \
+  "timer:opencode-reconcile.timer:disabled" "$OUT"
+
+# 25j. opencode-reconcile: an active timer with no scheduled next fire
+#      is wedged and warns. STUB_RECONCILE_NEXT is empty, so both the
+#      realtime and monotonic next-fire stubs report nothing.
+make_fixture rec-wedged "$SATURDAY"
+STUB_RECONCILE_NEXT="" make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+AH_NOW="$SATURDAY 11:00"
+run_check rec-wedged
+assert_finding "a wedged opencode-reconcile timer warns" \
+  "timer:opencode-reconcile.timer:no-next" "$OUT"
+
+# 25k. opencode-reconcile: a failed self-heal pass warns; a healthy
+#      timer and result stay quiet.
+make_fixture rec-failed "$SATURDAY"
+STUB_RECONCILE_RESULT="exit-code" make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+AH_NOW="$SATURDAY 11:00"
+run_check rec-failed
+assert_finding "a failed opencode-reconcile run warns" \
+  "opencode-reconcile:failed" "$OUT"
+
+make_fixture rec-healthy "$SATURDAY"
+make_stubs "$FIXTURE/bin"
+seed_baseline
+fs_seed_healthy
+AH_NOW="$SATURDAY 11:00"
+run_check rec-healthy
+assert_absent_finding "a healthy opencode-reconcile stays quiet" \
+  "opencode-reconcile" "$OUT"
 
 # 26. MCP: a cold service races the `mcp list` call — the first attempts
 #     return an empty table while the connections re-establish, so the

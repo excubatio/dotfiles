@@ -1118,6 +1118,51 @@ check_timers() {
         "systemctl --user status watchtower.service; journalctl --user -u watchtower.service -n 50"
       ;;
   esac
+  # User timer: the daemon self-heal (ubuntu-setup-scripts provisions
+  # opencode-reconcile.timer) re-applies the supervised-service reconcile
+  # every 15 minutes when the machine is quiet — it is the mechanism the
+  # forked-daemon warning's hint points at, so its schedule failing
+  # silently lets the daemon drift back outside the unit unnoticed.
+  # The timer is monotonic (OnBootSec/OnUnitActiveSec), so its next fire
+  # lives in NextElapseUSecMonotonic, not NextElapseUSecRealtime; either
+  # one scheduled counts as healthy.
+  local rec_active rec_enabled rec_next_rt rec_next_mono rec_result
+  rec_active="$(systemctl --user is-active opencode-reconcile.timer 2>/dev/null)" || true
+  rec_enabled="$(systemctl --user is-enabled opencode-reconcile.timer 2>/dev/null)" || true
+  rec_next_rt="$(systemctl --user show opencode-reconcile.timer -p NextElapseUSecRealtime --value \
+    2>/dev/null)" || rec_next_rt=""
+  rec_next_mono="$(systemctl --user show opencode-reconcile.timer -p NextElapseUSecMonotonic --value \
+    2>/dev/null)" || rec_next_mono=""
+  rec_result="$(systemctl --user show opencode-reconcile.service -p Result --value 2>/dev/null)" ||
+    rec_result=""
+  jq -cn --arg n "opencode-reconcile.timer" --arg a "${rec_active:-unknown}" \
+    '{name: $n, scope: "user", active: $a, lastTrigger: ""}' >>"$TIMERS_DATA"
+  if [[ "$rec_active" != "active" ]]; then
+    add_finding "timer:opencode-reconcile.timer:inactive" warning \
+      "Timer opencode-reconcile.timer is ${rec_active:-missing}" \
+      "The daemon self-heal timer is missing or inactive; a forked daemon stays outside the supervised unit until someone notices." \
+      "systemctl --user status opencode-reconcile.timer; re-run the ubuntu-setup-scripts provisioning"
+  elif [[ "$rec_enabled" != "enabled" ]]; then
+    add_finding "timer:opencode-reconcile.timer:disabled" warning \
+      "opencode-reconcile.timer is active but not enabled" \
+      "The daemon self-heal timer would not come back after a reboot." \
+      "systemctl --user enable opencode-reconcile.timer"
+  elif [[ -z "$rec_next_rt" || "$rec_next_rt" == "n/a" ]] &&
+    [[ -z "$rec_next_mono" || "$rec_next_mono" == "n/a" ]]; then
+    add_finding "timer:opencode-reconcile.timer:no-next" warning \
+      "opencode-reconcile.timer is active but shows no next trigger" \
+      "The self-heal timer has no scheduled next fire; it may be wedged." \
+      "systemctl --user list-timers opencode-reconcile.timer"
+  fi
+  case "$rec_result" in
+    "" | success | no) ;; # no = never fired yet; the timer check covers that
+    *)
+      add_finding "opencode-reconcile:failed" warning \
+        "opencode-reconcile.service last result is $rec_result" \
+        "The last self-heal pass did not succeed; a forked daemon can stay outside the supervised unit." \
+        "systemctl --user status opencode-reconcile.service; journalctl --user -u opencode-reconcile.service -n 50"
+      ;;
+  esac
   # System service: the daily full system upgrade (server-update.timer,
   # 7:30 PM ET). The loop above covers the timer's schedule; here the
   # enablement and the last run's result are the real signal — a failed
