@@ -1477,11 +1477,14 @@ check_push_callbacks() {
     label="${spec#*:}"
     ms="$(jq -r --arg s "$sid" '.[$s] // empty' <<<"$data" 2>/dev/null)"
     if [[ -z "$ms" || "$ms" == "null" ]]; then
-      add_finding "push-callback:$sid:unknown" warning \
-        "No phone message on record for $label ($sid)" \
-        "The OpenCode session store has no phone-originated message for this session, so its push callback cannot be dated. If the session was re-imported, older messages may not have survived; if no message was ever sent from the phone, no callback is attached yet. Either way its failure alert may not reach the phone." \
-        "Open the session in the OpenCode mobile app and send it one message; that attaches the push callback the failure alert needs (it expires 30 days after the last phone message)."
+      # No dated phone message: never messaged, or an older thread that
+      # did not survive a re-import (the 2026-12-25 Gmail Cleanup
+      # incident). A finding here would nag forever on a callback that
+      # may still be attached, so record the limitation instead of
+      # guessing; the expiry protection starts once a phone message is
+      # dated.
       sysfact "pushCallback_$sid" "unknown"
+      log "push-callback: $sid ($label) has no dated phone message; callback age unverified"
       continue
     fi
     days=$(((NOW_EPOCH * 1000 - ms) / 86400000))

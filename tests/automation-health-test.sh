@@ -385,9 +385,11 @@ con.execute("create table session_message (id text, session_id text,"
             " type text, seq integer, time_created integer,"
             " time_updated integer, data text)")
 i = 0
-for sid, age in (("ses_github_fixer", sys.argv[3]),
-                 ("ses_note_taker", sys.argv[4]),
-                 ("ses_gmail_manager", sys.argv[5])):
+for sid, age in (
+    ("ses_github_fixer", sys.argv[3]),
+    ("ses_note_taker", sys.argv[4]),
+    ("ses_gmail_manager", sys.argv[5]),
+):
     if age == "none":
         ms, data = 0, '{"time":{"created":1},"text":"Scheduled run"}'
     else:
@@ -1318,8 +1320,10 @@ run_check pc-fresh
 assert_absent_finding "a recent push callback stays quiet" \
   "push-callback:" "$OUT"
 
-# 46. Push callbacks: a session with no phone message on record warns as
-#     unknown instead of guessing (a re-import can lose the thread).
+# 46. Push callbacks: a session with no phone message on record (never
+#     messaged, or a re-import that lost the thread) is recorded as a
+#     system fact, not an emailed warning — the callback may still be
+#     attached, so expiry protection starts once a message is dated.
 make_fixture pc-unknown "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
@@ -1327,8 +1331,8 @@ fs_seed_healthy
 seed_sessions 1 1 none
 AH_NOW="$SATURDAY 11:00"
 run_check pc-unknown
-assert_finding "an undated push callback warns as unknown" \
-  "push-callback:ses_gmail_manager:unknown" "$OUT"
+assert_absent_finding "an undated push callback stays out of the findings" \
+  "push-callback:" "$OUT"
 
 # 47. Push callbacks: an unreadable session store degrades to a warning
 #     instead of failing the rest of the audit.
