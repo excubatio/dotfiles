@@ -93,21 +93,21 @@ failed source is named as unavailable.
   ("Overdue:", "Due today:") and indent each task under it with two
   spaces and a dash (" - [Systems] Example task").
 
-## Calendar and Tasks failures (hold, then degrade)
+## Calendar and Tasks failures (degrade, then send)
 
-Both skills hold the same policy, decided by the fire, never the clock:
+Both skills share one policy; there is no retry fire, so a failure must
+degrade rather than wait:
 
 - A Calendar or Tasks failure (an auth or re-authorization error, or the
-  server answering nothing) on a run whose prompt does not say it is
-  the final scheduled fire means **hold**: send nothing, write no
-  state, say so in the run report, and stop — the retry re-runs the
-  whole job.
-- On the run whose prompt says it is the final scheduled fire, **send
-  anyway**, with the affected section reading exactly "Calendar
-  unavailable (needs re-authorization)" or "Google Tasks unavailable
-  (needs re-authorization)". If both Calendar and Tasks failed, do not
-  send an empty email: write one clear failure message saying what
-  failed and what is needed to fix it; the Automation Health watchdog
-  reports the missed day.
+  server answering nothing) means **send anyway**, with the affected
+  section reading exactly "Calendar unavailable (needs re-
+  authorization)" or "Google Tasks unavailable (needs re-
+  authorization)". A partial brief is worth more than no brief, and the
+  failed source must be named, never silently omitted.
+- If both Calendar and Tasks failed, do not send an empty email: write
+  one clear failure message saying what failed and what is needed to
+  fix it, set the day `failed` with `lastError`, and stop — the
+  Automation Health watchdog reports the missed day, and the fix
+  belongs in error handling, not a retry.
 - The day is marked complete only after an email actually went out
   under these rules.

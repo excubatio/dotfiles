@@ -139,8 +139,9 @@ Sending happens only through the Gmail MCP server's `send_message` tool.
    }
    ```
 
-   Write it only after step 5 succeeded. If anything failed, leave the
-   file unwritten so the scheduled retry still runs.
+   Write it only after step 5 succeeded. If anything failed, instead
+   write `status` = `failed` with `lastError` naming what failed (keep
+   `weekStart`).
 
 7. **Report briefly.** The run report confirms only that one email was
    sent to `garret.patten@proton.me` and names the subject used, plus

@@ -136,8 +136,8 @@ December 7`).
    { "date": "<TODAY>", "status": "completed", "updatedAt": "<ISO 8601 ET now>" }
    ```
 
-   Write it only after step 5 succeeded. If anything failed, leave the
-   file unwritten so the scheduled retry still runs.
+   Write it only after step 5 succeeded. If anything failed, instead
+   write `status` = `failed` with `lastError` naming what failed.
 
 7. **Report briefly.** End with a short summary: whether the email was
    sent, the subject line, how many sections carried material items, and

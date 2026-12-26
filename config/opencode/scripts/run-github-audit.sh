@@ -2,8 +2,8 @@
 # shellcheck disable=SC2034,SC1091  # the config vars below feed the sourced run-common.sh
 # GitHub Standards Audit monthly runner — invokes the github-audit skill
 # headlessly. Lives in this repo; the OpenCode automation references it
-# through ~/.dotfiles_path. The runner's state gate makes the month's
-# later fire a fast no-op after a successful audit; the monthly audit
+# through ~/.dotfiles_path. The runner's state gate makes a repeat run a
+# fast no-op after a successful audit; the monthly audit
 # touches every repository, so it gets a longer cap than the dailies.
 set -euo pipefail
 

@@ -205,8 +205,8 @@ It is read-only everywhere except its state file:
 `$HOME/.local/state/morning-brief/run-state.json` holds
 `{"date", "status": "completed", "updatedAt"}` (ET), written only after
 the send
-succeeded, so a later same-day fire exits after one line and a failed
-send leaves the retry armed without risking a duplicate email.
+succeeded, so a repeat run exits after one line and a failed send
+records `failed` without risking a duplicate email.
 
 ## Personal Reporter
 
@@ -231,8 +231,9 @@ including an item, and skips anything already listed in the no-repeat
 log `$HOME/Notes/Computers/AI/Agents/Personal Reporter/reported.md`,
 which it appends to and trims to ~30 days — HELD entries (considered,
 not sent) before the send, REPORTED entries only after the email
-actually goes out, so a failed send leaves the retry free to rebuild
-the same digest. It never posts, replies, trades, or contacts anyone,
+actually goes out, so a failed send leaves the items unlogged for the
+next day's run to rebuild the same digest. It never posts, replies,
+trades, or contacts anyone,
 and never touches restaurant reservations.
 
 Delivery is exactly one email from the connected Gmail account to
@@ -248,10 +249,10 @@ It is read-only everywhere except the no-repeat log and its state file:
 `{"date", "status": "started" | "completed" | "failed",
 "completedAt", "lastDigestCompletedAt"}` (ET). A run writes `started`
 before working and `completed` — setting `lastDigestCompletedAt` — only
-after a successful send or a confirmed nothing-new day, so the 9 PM
-retry no-ops once the day is done; a failure sets `failed`, sends
-nothing, and leaves `lastDigestCompletedAt` unchanged so the retry
-covers the same window.
+after a successful send or a confirmed nothing-new day, so a repeat run
+no-ops once the day is done; a failure sets `failed`, sends
+nothing, and leaves `lastDigestCompletedAt` unchanged so the next
+day's run covers the same window.
 
 ## Gmail Cleanup
 
@@ -265,10 +266,10 @@ an unattended run the runner's `--auto` approves the machine config's
 while attended requests in the session still prompt. Everything it
 writes is a trash or an approved filter.
 
-- **Friday cleanup** — Fridays at 8:30 AM ET, retries at 9:30 and
-  10:30 AM ET. The window is the time since the last completed run (8
-  days on a first run) — the cleanup never pages the whole inbox. Each
-  run trashes pure marketing mail that arrived inside the window and is
+- **Friday cleanup** — Fridays at 8:30 AM ET. The window is the time
+  since the last completed run (8 days on a first run) — the cleanup
+  never pages the whole inbox. Each run trashes pure marketing mail
+  that arrived inside the window and is
   still in the inbox, and unsubscribes only through one-click HTTPS
   links (a GET, or an RFC 8058 one-click POST via `curl`). Recruiter,
   security, account, receipt, order, and personal mail are never
@@ -294,8 +295,8 @@ the thread and the push callback. Backup:
 
 State: `$HOME/.local/state/gmail-cleanup/` with the
 `{"date", "status", "notes"}` run-state in the canonical shape (written
-only after the routine finished, so later same-day fires exit after one
-line and a failure leaves the retry armed) plus `history.jsonl` and
+only after the routine finished, so a repeat run exits after one
+line and a failure records `failed`) plus `history.jsonl` and
 `denied.jsonl`, the remember-list of denied Promos candidates.
 
 ## Automation Health
@@ -303,7 +304,7 @@ line and a failure leaves the retry armed) plus `history.jsonl` and
 `skills/automation-health/` is the watchdog for the automations above:
 nothing watched the OpenCode automations on this server, so a run that
 quietly died, a stopped service, or a full disk would only show up as a
-missing email. It runs **daily at 11:00 AM ET** (retry 1:00 PM ET) and
+missing email. It runs **daily at 11:00 AM ET** and
 emails `garret.patten@proton.me` **only when something is wrong** — a
 healthy day sends nothing and calls no model.
 
@@ -323,7 +324,7 @@ What it checks:
   cron string plus a 30-minute grace period), it verifies the canonical
   `run-state.json` shape is completed, flags a `failed` status or a
   `completed` state carrying a non-empty `lastError` (the legacy
-  final-retry encoding), a `started`
+  encoding), a `started`
   state that never finished, a missed day, a non-zero runner exit in
   `run.log`, degraded text (re-authorization, missing token, a failed
   failure-alert push), a hung run
@@ -408,8 +409,8 @@ start opencode.service`). ubuntu-setup-scripts provisions an
   its first Sunday run lands there too.
 
 An alert condition is emailed once, again only if it worsens, plus one
-reminder after 3 days if still open. If the last fire of the day cannot
-send, the checker writes `PENDING-ALERT.txt` and a journal entry; the
+reminder after 3 days if still open. If the day's run cannot send, the
+checker writes `PENDING-ALERT.txt` and a journal entry; the
 next day's alert includes the undelivered text. On Sundays at 11:00, a
 weekly all-clear email lists every automation, timer, and server
 headline even when everything is healthy — it is **on by default** and
@@ -431,8 +432,9 @@ trees with stubbed commands.
 The watchdog runs inside the OpenCode daemon it watches, so a dead
 daemon could not report itself. `automation-health-backstop.timer` — a
 user systemd timer outside the service, installed once per server with
-`scripts/provision-automation-backstop.sh` — fires daily at 2:05 PM ET,
-after both scheduled fires. If the day is already completed it exits
+`scripts/provision-automation-backstop.sh` — fires daily at 12:05 PM ET,
+after the 11:00 AM scheduled fire and its grace window. If the day is
+already completed it exits
 after one line; if not, it first tries `systemctl --user start
 opencode.service` and then re-runs the runner. A still-dead daemon ends
 in the fallback path above (`PENDING-ALERT.txt` plus a journal entry),
@@ -443,7 +445,7 @@ and the next healthy run delivers the undelivered alert.
 `skills/week-ahead/` is the Sunday-evening counterpart to the Morning
 Brief: it previews the whole coming week (Monday through Sunday) in
 one email, so Garret can plan before the week starts. It runs Sundays
-at 6:00 PM ET with a 8:00 PM ET retry, and sends exactly one email per
+at 6:00 PM ET and sends exactly one email per
 week from the connected Gmail account to `garret.patten@proton.me`
 (subject style `Week Ahead — Dec 14–20`, about 500 words, 24-hour ET
 times, plain-text plus email-safe HTML).
@@ -477,12 +479,12 @@ times, plain-text plus email-safe HTML).
 It is read-only everywhere except its state file: no calendar, task,
 or note writes anywhere. A source that returns nothing is written as
 "None."; a source that fails is named as unavailable, and a failed
-Calendar and Tasks together means nothing is sent (the retry tries
-again, and the Automation Health watchdog flags the missed Sunday).
+Calendar and Tasks together means nothing is sent (the Automation
+Health watchdog flags the missed Sunday).
 The guard is per week: `~/.local/state/week-ahead/run-state.json` holds
 `{"date", "weekStart", "status": "completed", "updatedAt"}`, written
 only after a
-successful send, so the 8:00 PM retry (or an extra manual run) exits
+successful send, so a repeat run (or an extra manual run) exits
 after one line once the preview went out. A run whose prompt contains
 the standalone token `[test]` sends a `[Test]`-prefixed preview without
 touching the
@@ -507,54 +509,50 @@ timeout --kill-after=2m "$run_timeout" opencode run \
   "@sale-watch Run today's Sale Watch scan."
 ```
 
-- **Bash-side gate** — a later fire reads the state file itself in bash
+- **Bash-side gate** — a repeat run reads the state file itself in bash
   and exits before ever starting a model session once the day (or week)
-  is completed, so a retry costs one jq call, not a model run. The same
+  is completed, so an overlapping or manual re-run costs one jq call,
+  not a model run. The same
   gate inside each skill or agent covers manual `opencode run`
   invocations.
 - **Post-run verification** — a zero exit attests the CLI, not the work:
   after the model exits, the runner verifies the state file actually
   advanced for today, so a run that no-oped or misfired (an unresolved
-  `@skill` mention, a missing state write) is caught immediately and the
-  day's later fire retries.
+  `@skill` mention, a missing state write) is caught immediately and
+  the Automation Health watchdog reports the day.
 - **Hard cap** — every runner caps its `opencode run` at 30 minutes (60
   for the monthly standards audit, the Note Taker, and the GitHub
   Fixer). A run that hits the cap is killed, logs `run finished
-(status 124)`, and releases the runner's flock, so the day's later
-  scheduled fire rebuilds instead of skipping behind a hung process;
+(status 124)`, and releases the runner's flock;
   the Automation Health watchdog then reports the timed-out day as a
   failed run.
-- **Failure push by flag** — the agent runners know which fire is the
-  last of the day and say so in the prompt ("This is the final
-  scheduled fire for today"); the agent then records the day `failed`
-  and sends the failure phone push deterministically, never by reading
-  the clock.
+- **Failure push and state** — every skill and agent records the day
+  `failed` with `lastError` when it cannot finish (the email skills
+  after a failed send, the agents with a phone push), so the watchdog
+  sees every failure the same way; the fix belongs in error handling,
+  never in a retry fire.
 - **Log hygiene** — `run.log` rotates at the start of a run past 10 MB
   (one generation back), and the starting/finished line pair is
   guaranteed on every exit path.
 
-- Sale Watch runs every morning: first run at 5:00 AM ET, retry at 7:00
-  AM ET.
-- GitHub Security Issues runs on Mondays at 5:00 AM, 6:00 AM, and 7:00
-  AM ET; the later two fires are retries in case the main run didn't
-  finish, and the main run is done before GitHub Fixer's 8 AM Daily
-  Fixes.
-- GitHub Fixer runs daily at 8:00 AM ET, with 10:00 AM and 12:00 PM ET
-  retries; the runner's state gate makes later fires no-ops
-  after a completed day, and the final firing's prompt tells the agent
-  to record the day failed and send a phone push when
-  the day is still incomplete. The run is choice-first: it vets, ranks,
+- Sale Watch runs every morning at 5:00 AM ET.
+- GitHub Security Issues runs on Mondays at 5:00 AM ET, done before
+  GitHub Fixer's 8 AM Daily Fixes.
+- GitHub Fixer runs daily at 8:00 AM ET; the runner's state gate makes
+  a repeat run a no-op
+  after a completed day, and a failed run records the day failed and
+  sends a phone push. The run is choice-first: it vets, ranks,
   and reports 3–5 options only — Garret picks in the session, and only
   then does the agent fix and open a PR (never merge).
-- GitHub Standards Audit runs the 1st of every month at 6:00 AM ET,
-  retry at 8:00 AM ET; the skill's run-state guard keeps the retry from
+- GitHub Standards Audit runs the 1st of every month at 6:00 AM ET;
+  the skill's run-state guard keeps a repeat run from
   doing the audit twice. Instead of printing a findings report, it
   files one `YYYY-MM-DD Standards Audit` issue in each repository with
   findings and closes every repository's previous open audit issue —
   in a now-compliant repo with no new findings, the closing comment
   says the repo is compliant as of the audit date.
-- Automation Health runs daily at 11:00 AM ET, retry at 1:00 PM ET;
-  silent unless something is wrong (the state guard keeps the retry
+- Automation Health runs daily at 11:00 AM ET;
+  silent unless something is wrong (the state guard keeps a repeat run
   from sending a second email). On Sundays it sends the weekly
   all-clear inventory instead (on by default; `weekly_all_clear:
 false` in its config turns it off).
@@ -563,37 +561,36 @@ false` in its config turns it off).
   Gmail MCP → mark-sent path, against the isolated test state root,
   proving the alert channel works before a real failure needs it.
   Real state and alert memory are never touched.
-- Week Ahead runs Sundays at 6:00 PM ET, retry at 8:00 PM ET; the
+- Week Ahead runs Sundays at 6:00 PM ET; the
   week-keyed state guard (the previewed week's Monday in `weekStart`)
-  keeps the retry from sending a second
+  keeps a repeat run from sending a second
   preview for the same week.
-- Note Taker runs Sundays at 7:00 AM ET, with 9:00 AM and 11:00 AM ET
-  retries; the runner's state gate makes later fires no-ops after a
-  completed week, and the final firing's prompt tells the agent to
-  record the week failed and send a phone push when it is still
-  incomplete. This unattended weekly run edits notes across the whole
+- Note Taker runs Sundays at 7:00 AM ET; the runner's state gate makes
+  a repeat run a no-op after a
+  completed week, and a failed run records the week failed and sends a
+  phone push. This unattended weekly run edits notes across the whole
   vault, so it runs on the full GLM 5.3 model rather than the
   automation flash model.
-- Cyber Security Morning Brief runs weekdays at 7:30 AM ET, retry at
-  9:30 AM ET; the completion guard keeps the retry from sending a second
+- Cyber Security Morning Brief runs weekdays at 7:30 AM ET; the
+  completion guard keeps a repeat run from sending a second
   email.
-- Weekly Market Wrap runs Fridays at 7:30 PM ET, retry at 9:30 PM ET;
-  the completion guard keeps the retry from sending a second email.
-- Morning Brief runs daily at 6:00 AM ET (the main run), with an 8:00
-  AM ET retry; the runner's state gate keeps a later fire from sending
-  a second brief. If Calendar or Tasks fails with an auth error before
-  the final fire the skill holds the send, so the retry can still
-  deliver a complete brief; on the final fire it degrades and sends
-  with the failed section marked unavailable.
-- Personal Reporter runs daily at 7:00 PM ET, retry at 9:00 PM ET; the
-  completion guard keeps the retry from re-running a finished day, and
+- Weekly Market Wrap runs Fridays at 7:30 PM ET; the completion guard
+  keeps a repeat run from sending a second email.
+- Morning Brief runs daily at 6:00 AM ET; the runner's state gate keeps
+  a repeat run from sending
+  a second brief. If Calendar or Tasks fails with an auth error the
+  skill degrades and sends with the failed section marked unavailable;
+  only when both Calendar and Tasks fail does it send a failure
+  message instead of an empty brief.
+- Personal Reporter runs daily at 7:00 PM ET; the completion guard
+  keeps a repeat run from re-running a finished day, and
   a nothing-new day sends no email at all.
-- Gmail Cleanup runs Fridays at 8:30 AM ET (marketing cleanup), with
-  retries at 9:30 AM and 10:30 AM ET, continuing the
-  `ses_gmail_manager` session; the runner's state gate makes later
-  fires no-ops after a completed day, and the final firing's prompt
-  tells the run to record the day failed and send a phone push when
-  it is still incomplete. The cleanup is report-only for filters —
+- Gmail Cleanup runs Fridays at 8:30 AM ET (marketing cleanup),
+  continuing the
+  `ses_gmail_manager` session; the runner's state gate makes a repeat
+  run a no-op after a completed day, and a failed run records the day
+  failed and sends a phone push. The cleanup is report-only for
+  filters —
   candidates are listed, and filters are created only after Garret
   approves in the session. (The weekday recruiter sweep ran here from
   2026-12-19 to 2026-12-20; Grok Bot owns it again.)
@@ -626,14 +623,15 @@ The pieces a new scheduled automation needs, in order:
    `agents/<name>.md`): the workflow and guardrails, written against the
    canonical state contract — gate on `status: completed` for the judged
    day, write `completed` only after the work succeeded, and write
-   `failed` with `lastError` only on the final scheduled fire. Shared
+   `failed` with `lastError` whenever the day cannot be completed (the
+   agents add a failure phone push). Shared
    prose (calendars, tasks, weather, email format) lives in
    `references/brief-gathering.md` — reference it instead of copying it.
 2. **A runner** at `scripts/run-<name>.sh`: a thin wrapper that sources
    `run-common.sh` and calls `automation_run`, defining the config
    variables the library documents (`state_dir`, `run_name`, `skill` or
    `agent`/`session`, `prompt`, `run_timeout`, and optionally
-   `final_fire`, `shared_lock`, `gate_jq`/`verify_jq`, `model`, or an
+   `shared_lock`, `gate_jq`/`verify_jq`, `model`, or an
    `automation_precheck` override). Keep the `state_dir=` line bare —
    the watchdog greps it to find the state file.
 3. **A spec line** in `provision-automations.sh`
@@ -663,19 +661,18 @@ Every automation writes the same canonical run-state contract to
 {
   "date": "<scheduled ET day, YYYY-MM-DD>",
   "status": "started" | "completed" | "failed",
-  "attempts": "<count, when the automation tracks retries>",
   "lastError": "<why a run failed, or null>",
   "updatedAt": "<ISO 8601 ET timestamp>"
 }
 ```
 
-- `started` — a run in progress or a retry armed (the multi-fire flows
-  write it before work begins, incrementing `attempts`).
+- `started` — a run in progress (written before work begins).
 - `completed` — the day's work finished successfully. The email skills
-  write it only after the send succeeded, so a failed send leaves the
-  retry armed without risking a duplicate email.
-- `failed` — the day closed after its final attempt failed, with
-  `lastError` carrying why; the watchdog reports it. (A `completed`
+  write it only after the send succeeded, so a failed send records
+  `failed` without risking a duplicate email.
+- `failed` — the run did not finish, with `lastError` carrying why; the
+  watchdog reports it and the fix belongs in error handling, not a
+  retry. (A `completed`
   state carrying a non-empty `lastError` is the same verdict — the
   legacy encoding before the contract was unified.)
 
@@ -686,17 +683,20 @@ Friday for the Weekly Market Wrap plus that trading week's Monday in
 `weekStart`, so an off-schedule run can never re-send the same week's
 wrap. The Automation Health runner's own state adds `outcome` (`ok`
 for a silent healthy day, `alerted` for an emailed one, `failed` when
-the fallback ran); Personal Reporter adds `completedAt` and
-`lastDigestCompletedAt`, the window anchor its retry semantics depend
-on; the two agents (Note Taker and GitHub Fixer) add `notes` and append
+the fallback ran) and `attempts` (state writes per day; the backstop
+re-run after an unfinished day is what trips the fallback); Personal
+Reporter adds `completedAt` and
+`lastDigestCompletedAt`, the window anchor its next-day rebuild
+depends on; the two agents (Note Taker and GitHub Fixer) add `notes`
+and append
 the same record to `history.jsonl` alongside the state file; the Gmail
 cleanup also keeps `denied.jsonl`, the remember-list of Promos
 candidates Garret denied so they are not re-offered.
 
 A missing file, an older date, or any other status counts as not
 completed, in both the runner's bash-side gate and each skill's own
-gate — the two gates read the same contract, so a scheduled retry
-no-ops in bash once the day is done and a manual `opencode run` is
+gate — the two gates read the same contract, so a repeat run no-ops in
+bash once the day is done and a manual `opencode run` is
 still safe. An unrecognized shape is a watchdog warning: a new or
 drifted automation must never end up silently unwatched.
 

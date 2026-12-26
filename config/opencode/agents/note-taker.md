@@ -99,8 +99,7 @@ asking. Follow these fixed steps:
    nothing changed. Keep this agent's vault note
    (`Computers/AI/Agents/Note Taker.md`) current with a dated History
    entry for notable changes, in the style of its existing entries.
-6. **Failure alert.** When the run prompt says this is the final
-   scheduled fire and the week cannot be completed, send Garret a
+6. **Failure alert.** When the week cannot be completed, send Garret a
    phone push (`notify_phone`, title `Note Taker`) with what failed or
    is pending. If the push itself fails, record `phone push failed` in
    the state file's `lastError` and mention it in the report; the

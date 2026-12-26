@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Automation Health backstop — the alarm path that lives outside the
-# OpenCode service. Fired daily at 14:05 ET by
-# automation-health-backstop.timer, after both scheduled fires and their
+# OpenCode service. Fired daily at 12:05 ET by
+# automation-health-backstop.timer, after the scheduled fire and its
 # grace window. If the day already completed, this is a one-line no-op
 # (the runner's guard exits 2). If the day is unfinished, it first tries
 # to bring opencode.service back, then re-runs the runner; when the

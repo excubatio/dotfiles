@@ -71,12 +71,11 @@ newer_than:<N>d` with N covering the window, keeping only messages
    the same record as one JSON line to
    `$HOME/.local/state/gmail-cleanup/history.jsonl`. Every run that
    passes the gate must record one of the two.
-8. **Failure alert.** When the run prompt says this is the final
-   scheduled fire and the day cannot be completed, send Garret a phone
-   push (`notify_phone`, title `Gmail Cleanup`) with what failed or is
-   pending. If the push itself fails, record `phone push failed` in the
-   state file's `lastError` and mention it in the report; the state file
-   and report carry the same information either way.
+8. **Failure alert.** When the day cannot be completed, send Garret a
+   phone push (`notify_phone`, title `Gmail Cleanup`) with what failed
+   or is pending. If the push itself fails, record `phone push failed`
+   in the state file's `lastError` and mention it in the report; the
+   state file and report carry the same information either way.
 
 ## After Garret approves
 

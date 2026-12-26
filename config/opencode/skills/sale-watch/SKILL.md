@@ -95,7 +95,7 @@ Timezone: America/New_York — compute every date in ET.
    ```
 
    Write it only after steps 4 through 8 all succeeded. If anything failed,
-   leave the file unwritten so the scheduled retry still runs.
+   instead write `status` = `failed` with `lastError` naming what failed.
 
 10. **Report briefly.** End with a short summary: shops checked, how many
     active sales are listed, whether the list changed (added, removed, or

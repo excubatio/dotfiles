@@ -102,8 +102,9 @@ counts, and the sources.
 
     `area` is one of Sports, Local, Schools, BC Sports, nCino. Do not
     write REPORTED lines yet — they are appended in step 12, only after
-    the send succeeds, so a failed send leaves the retry free to rebuild
-    the same digest. Then trim entries older than about 30 days (from
+    the send succeeds, so a failed send leaves the items unlogged for
+    the next day's run to rebuild the same digest. Then trim entries
+    older than about 30 days (from
     any section), keeping the section headers and intro lines. Never
     post, reply, trade, or contact anyone; never check on, ask about,
     offer, or book restaurant reservations.
@@ -122,7 +123,8 @@ counts, and the sources.
     address. If the send fails, stop and say so in the report — do not
     retry in a loop, do not write the completion state, and leave the
     digest items unlogged as REPORTED (step 12 does that only after a
-    successful send).
+    successful send); step 12's failure rule then records the day
+    `failed`.
 
 12. **Log reported items, then mark the run complete.** Only after the
     send in step 11 succeeded, append each digest item to
@@ -152,8 +154,8 @@ counts, and the sources.
     run cannot finish, instead set `status` to `failed` with `lastError`
     naming what failed (keeping `lastDigestCompletedAt` unchanged),
     leave the digest items unlogged, send nothing, and report the
-    failure; the scheduled retry rebuilds the same digest and handles
-    it.
+    failure; the next day's run rebuilds the same digest from the
+    unchanged window anchor.
 
 13. **Report briefly.** End with a short summary: whether an email was
     sent (or nothing was new), the subject line, items per area, log
@@ -167,12 +169,11 @@ counts, and the sources.
   only from the connected Gmail account, only through the Gmail MCP
   server. Nothing-new days send nothing at all.
 - REPORTED log lines are written only after a successful send. A failed
-  send leaves the digest items unlogged and the day uncompleted, so
-  the scheduled retry rebuilds and sends the same digest.
+  send leaves the digest items unlogged and the day `failed`, so the
+  next day's run rebuilds and sends the same digest.
 - Edit no files other than the state file and reported.md. Never edit
   coverage.md from a run — Garret updates it himself.
 - Base every item on a page opened in this run; never invent scores,
   ratings, prices, or dates.
-- The later scheduled fire is the retry: a `started` or `failed` state
-  re-runs the whole routine from step 4; only today's `completed` state
-  short-circuits it.
+- Each run starts from step 4 when the day's state is `started` or
+  `failed`; only today's `completed` state short-circuits it.

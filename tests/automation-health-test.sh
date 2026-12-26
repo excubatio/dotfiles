@@ -82,15 +82,15 @@ FIRST="2026-12-01"
 
 # The spec every fixture uses (matches provision-automations.sh).
 SPEC_ENTRIES=(
-  "Sale Watch scan|0 5,7 * * *|America/New_York|run-sale-watch.sh"
-  "GitHub Security Issues review|0 5,6,7 * * 1|America/New_York|run-github-security.sh"
-  "Cyber Security Morning Brief|30 7,9 * * 1-5|America/New_York|run-cyber-security-brief.sh"
-  "Weekly Market Wrap|30 19,21 * * 5|America/New_York|run-weekly-market-wrap.sh"
-  "Morning Brief|0 6,8 * * *|America/New_York|run-morning-brief.sh"
-  "Personal Reporter digest|0 19,21 * * *|America/New_York|run-personal-reporter.sh"
-  "GitHub Standards Audit|0 6,8 1 * *|America/New_York|run-github-audit.sh"
-  "Automation Health|0 11,13 * * *|America/New_York|run-automation-health.sh"
-  "Week Ahead Preview|0 18,20 * * 0|America/New_York|run-week-ahead.sh"
+  "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
+  "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
+  "Cyber Security Morning Brief|30 7 * * 1-5|America/New_York|run-cyber-security-brief.sh"
+  "Weekly Market Wrap|30 19 * * 5|America/New_York|run-weekly-market-wrap.sh"
+  "Morning Brief|0 6 * * *|America/New_York|run-morning-brief.sh"
+  "Personal Reporter digest|0 19 * * *|America/New_York|run-personal-reporter.sh"
+  "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
+  "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
+  "Week Ahead Preview|0 18 * * 0|America/New_York|run-week-ahead.sh"
 )
 
 make_fixture() { # name [date-for-the-sync-log-mtime]
@@ -129,7 +129,7 @@ make_fixture() { # name [date-for-the-sync-log-mtime]
   mkdir -p "$STATE/week-ahead"
   printf '{"date": "%s", "status": "completed"}\n' "$wa_expected" \
     >"$STATE/week-ahead/run-state.json"
-  # Personal Reporter fires in the evening (19:00/21:00); every test
+  # Personal Reporter fires in the evening (19:00); every test
   # clock is a morning, so the grace period keeps the expected day at
   # yesterday relative to the case's fake date — today's fires are still
   # in the future. A completed state there keeps every fixture quiet.
@@ -465,8 +465,9 @@ run_check second-of-month
 assert_finding "GitHub Audit judged on the 1st when run on the 2nd" \
   "automation:github-standards-audit:$FIRST" "$OUT"
 
-# 4. A completed state carrying lastError means the final retry failed.
-make_fixture final-retry-failed "$SATURDAY"
+# 4. A completed state carrying lastError (the legacy encoding) is a
+# failure.
+make_fixture legacy-completed-last-error "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
@@ -477,7 +478,7 @@ write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
 write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\", \"lastError\": \"no GH_TOKEN; not running\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
-run_check final-retry-failed
+run_check legacy-completed-last-error
 assert_finding "completed-with-lastError is a failure" \
   "automation:github-standards-audit:$FIRST" "$OUT"
 

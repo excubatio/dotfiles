@@ -36,12 +36,12 @@ EOF
 
 cat >"$units_dir/automation-health-backstop.timer" <<EOF
 [Unit]
-Description=Daily Automation Health backstop (after both scheduled fires)
+Description=Daily Automation Health backstop (after the scheduled fire)
 
 [Timer]
-# 14:05 America/New_York, after the 13:00 ET retry fire and its
-# 30-minute grace window. Persistent catches a missed fire after downtime.
-OnCalendar=*-*-* 14:05:00 America/New_York
+# 12:05 America/New_York, after the 11:00 ET fire and its 30-minute
+# grace window. Persistent catches a missed fire after downtime.
+OnCalendar=*-*-* 12:05:00 America/New_York
 Persistent=true
 
 [Install]

@@ -29,19 +29,21 @@ fi
 dotfiles_dir="$(cat "$HOME/.dotfiles_path" 2>/dev/null || echo "$HOME/Projects/dotfiles")"
 
 # name|cron|tz|runner — keep in sync with ../README.md (Scheduled usage).
+# One scheduled fire per automation: a failure is recorded `failed` and
+# fixed by improving error handling, never by a retry fire.
 spec=(
-  "Sale Watch scan|0 5,7 * * *|America/New_York|run-sale-watch.sh"
-  "GitHub Security Issues review|0 5,6,7 * * 1|America/New_York|run-github-security.sh"
-  "Cyber Security Morning Brief|30 7,9 * * 1-5|America/New_York|run-cyber-security-brief.sh"
-  "Weekly Market Wrap|30 19,21 * * 5|America/New_York|run-weekly-market-wrap.sh"
-  "Morning Brief|0 6,8 * * *|America/New_York|run-morning-brief.sh"
-  "Personal Reporter digest|0 19,21 * * *|America/New_York|run-personal-reporter.sh"
-  "GitHub Standards Audit|0 6,8 1 * *|America/New_York|run-github-audit.sh"
-  "Automation Health|0 11,13 * * *|America/New_York|run-automation-health.sh"
-  "Week Ahead Preview|0 18,20 * * 0|America/New_York|run-week-ahead.sh"
-  "Note Taker standards check|0 7,9,11 * * 0|America/New_York|run-note-taker.sh"
-  "GitHub Fixer daily fixes|0 8,10,12 * * *|America/New_York|run-github-fixer.sh"
-  "Gmail cleanup|30 8,9,10 * * 5|America/New_York|run-gmail-cleanup.sh"
+  "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
+  "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
+  "Cyber Security Morning Brief|30 7 * * 1-5|America/New_York|run-cyber-security-brief.sh"
+  "Weekly Market Wrap|30 19 * * 5|America/New_York|run-weekly-market-wrap.sh"
+  "Morning Brief|0 6 * * *|America/New_York|run-morning-brief.sh"
+  "Personal Reporter digest|0 19 * * *|America/New_York|run-personal-reporter.sh"
+  "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
+  "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
+  "Week Ahead Preview|0 18 * * 0|America/New_York|run-week-ahead.sh"
+  "Note Taker standards check|0 7 * * 0|America/New_York|run-note-taker.sh"
+  "GitHub Fixer daily fixes|0 8 * * *|America/New_York|run-github-fixer.sh"
+  "Gmail cleanup|30 8 * * 5|America/New_York|run-gmail-cleanup.sh"
   "Automation Health test|0 15 15 * *|America/New_York|run-automation-health-test.sh"
 )
 

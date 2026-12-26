@@ -2,8 +2,8 @@
 # shellcheck disable=SC2034,SC1091  # the config vars below feed the sourced run-common.sh
 # Personal Reporter daily runner — invokes the personal-reporter skill
 # headlessly. Lives in this repo; the OpenCode automation references it
-# through ~/.dotfiles_path. The runner's state gate makes a later
-# same-day fire a fast no-op after a successful digest (or a confirmed
+# through ~/.dotfiles_path. The runner's state gate makes a repeat
+# same-day run a fast no-op after a successful digest (or a confirmed
 # nothing-new day).
 set -euo pipefail
 

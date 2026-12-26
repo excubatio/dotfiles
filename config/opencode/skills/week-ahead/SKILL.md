@@ -167,8 +167,8 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
 
    Send exactly one message. Never reply, forward, attach, draft, or
    send a second copy, and never send to any other address. If the
-   send fails, do not loop: leave the state unmarked so the retry
-   tries again, and say so in the report.
+   send fails, do not loop: record the week `failed` with `lastError`,
+   say so in the report, and stop.
 
 7. **Mark the week complete**: after a successful send, write exactly
    the following JSON to `$HOME/.local/state/week-ahead/run-state.json`,
@@ -183,36 +183,30 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
    }
    ```
 
-   Write it only after the send succeeded. If anything failed, leave
-   the file unwritten (or holding an older week) so the scheduled
-   retry still runs. A test run never writes this file.
+   Write it only after the send succeeded. If anything failed, instead
+   write `status` = `failed` with `lastError` naming what failed (keep
+   `weekStart`). A test run never writes this file.
 
 8. **Report.** On success, the run report confirms only that one email
    was sent to `garret.patten@proton.me` and names the subject used —
    never paste the full body. Mention any source that was unavailable.
-   When the run prompt marks this as the final scheduled fire of the
-   day and it still cannot send, write one clear failure message
-   saying what failed and what is needed to fix it.
+   When the preview still cannot be sent at all, write one clear
+   failure message saying what failed and what is needed to fix it.
 
 ## Failure handling
 
 - **Calendar or Tasks fails** (for example an auth error): follow the
-  shared failure policy — hold on any fire whose prompt does not say
-  it is the final scheduled fire of the day (send nothing, write no
-  state, say so in the run report; the retry re-gathers the whole
-  week), and on the final scheduled fire send anyway with the
-  affected section reading exactly "Calendar unavailable (needs
-  re-authorization)" or "Google Tasks unavailable (needs
-  re-authorization)".
+  shared failure policy — send anyway with the affected section reading
+  exactly "Calendar unavailable (needs re-authorization)" or "Google
+  Tasks unavailable (needs re-authorization)".
 - **Both Calendar and Tasks fail:** do not send an empty preview.
-  Leave the state unmarked so the retry tries again; on the final
-  fire write one clear failure message saying what is needed. The
-  Automation Health watchdog reports the missed Sunday on Monday
-  morning.
+  Write one clear failure message saying what is needed, set the week
+  `failed` with `lastError`, and stop. The Automation Health watchdog
+  reports the missed Sunday on Monday morning.
 - **Liturgical cross-check or weather fails:** that section says it is
   unavailable and the rest is sent. Never fill the gap from memory.
-- **Gmail MCP fails:** no loop, state unmarked, the retry tries once
-  more, and the last run says so in the log.
+- **Gmail MCP fails:** no loop; record the week `failed` with
+  `lastError`, say so in the report, and stop.
 - **Very large week:** page through all events; if a tool truncates,
   keep paging rather than guessing, and the trim order above keeps the
   email near 500 words.
@@ -225,8 +219,8 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
   attachments, or drafts, and never a second preview for the same
   week.
 - A failed send is reported once and never retried in a loop; the
-  state file is only written after a successful send, so the next
-  retry tries the whole job again.
+  state file records `failed` with `lastError` so the watchdog sees
+  the missed week.
 - Never invent events, tasks, holidays, observances, or forecasts;
   omit anything not verified in this run, and write "None." when a
   source legitimately returns nothing.

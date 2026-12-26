@@ -3,7 +3,7 @@
 # Cyber Security Morning Brief weekday runner — invokes the
 # cyber-security-brief skill headlessly. Lives in this repo; the OpenCode
 # automation references it through ~/.dotfiles_path. The runner's state
-# gate makes a later same-day fire a fast no-op after a successful send.
+# gate makes a repeat same-day run a fast no-op after a successful send.
 set -euo pipefail
 
 state_dir="$HOME/.local/state/cyber-security-brief"

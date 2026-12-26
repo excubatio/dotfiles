@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034,SC1091,SC2016  # the config vars below feed the sourced run-common.sh; the jq filters keep their $vars literal
 # Week Ahead weekly runner — invokes the week-ahead skill headlessly.
 # Lives in this repo; the OpenCode automation references it through
-# ~/.dotfiles_path. The gate is per week: a later fire that finds the
+# ~/.dotfiles_path. The gate is per week: a repeat run that finds the
 # previewed week (keyed by its Monday) completed exits before ever
 # starting a model session.
 set -euo pipefail

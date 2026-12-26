@@ -3,7 +3,7 @@
 # when it reports something notify-worthy, invokes the automation-health
 # skill headlessly to send the alert email. Lives in this repo; the OpenCode
 # automation references it through ~/.dotfiles_path. The checker's --guard
-# makes a later fire a fast no-op after a completed day.
+# makes a repeat run a fast no-op after a completed day.
 #
 # AUTOMATION_HEALTH_TEST=1 (set by run-automation-health-test.sh,
 # scheduled monthly) sends the canned [Test] alert through the real
@@ -82,8 +82,8 @@ status=0
 if [[ "$check_rc" == "10" ]]; then
   printf '[%s] Automation Health: notify-worthy findings; invoking the skill\n' \
     "$(TZ='America/New_York' date '+%F %T %z')" >>"$log_file"
-  # Hard cap: a wedged alert run must die so the flock releases and the
-  # day's later fire can retry; the watchdog only alerts, it never kills.
+  # Hard cap: a wedged alert run must die so the flock releases; the
+  # watchdog only alerts, it never kills.
   run_timeout=1800
   set +e
   timeout --kill-after=2m "$run_timeout" opencode run --auto \
@@ -93,8 +93,8 @@ if [[ "$check_rc" == "10" ]]; then
   status=("${PIPESTATUS[@]}")
   set -e
 elif [[ "$check_rc" != "0" ]]; then
-  # The checker itself crashed; record it and let the state stay started
-  # for the retry (handled below on the last fire).
+  # The checker itself crashed; record it and leave the day unfinished —
+  # the backstop re-run and the fallback below close it out.
   printf '[%s] Automation Health check crashed (status %s)\n' \
     "$(TZ='America/New_York' date '+%F %T %z')" "$check_rc" >>"$log_file"
   status=("$check_rc")
@@ -104,7 +104,8 @@ else
     "$(TZ='America/New_York' date '+%F %T %z')" >>"$log_file"
 fi
 
-# Last fire of the day: close it out even when the send never completed.
+# After two attempts (the scheduled run and the backstop re-run), close
+# the day out with the fallback even when the send never completed.
 attempts="$(jq -r --arg d "$(TZ='America/New_York' date '+%F')" \
   'if .date == $d then (.attempts // 0) else 0 end' \
   "$state_dir/run-state.json" 2>/dev/null || echo 0)" || attempts=0

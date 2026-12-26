@@ -3,7 +3,7 @@
 # GitHub Security Issues weekly runner — invokes the github-security-issues
 # skill headlessly. Lives in this repo; the OpenCode automation
 # references it through ~/.dotfiles_path. The runner's state gate makes
-# later fires fast no-ops after a successful review.
+# a repeat run a fast no-op after a successful review.
 set -euo pipefail
 
 state_dir="$HOME/.local/state/github-security"

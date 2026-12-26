@@ -487,14 +487,14 @@ check_automation() { # name cron tz runner
         detail="state shows the day as started but never finished"
         [[ -n "$st_lasterror" ]] && detail+="; lastError: $st_lasterror"
       elif [[ "$st_status" == "failed" ]]; then
-        # A failed status records the day's final attempt failing; a
-        # later fire either fixed the day or nothing ran since.
+        # A failed status records the run failing; the watchdog reports
+        # it and the fix happens in the code, not on a retry fire.
         verdict="failed"
-        detail="state shows the day's final attempt failed"
+        detail="state shows the day's run failed"
         [[ -n "$st_lasterror" ]] && detail+="; lastError: $st_lasterror"
       elif [[ -n "$st_lasterror" ]]; then
         verdict="failed"
-        detail="closed the day after its final attempt failed; lastError: $st_lasterror"
+        detail="closed the day with lastError: $st_lasterror"
       else
         verdict="ok"
         detail="completed for $expected"

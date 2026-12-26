@@ -16,11 +16,6 @@
 #   model        per-runner model override (default: the flash automation
 #                model below)
 #   run_timeout  seconds for the hard cap (default 1800)
-#   final_fire   "HH:MM" ET: at/after it the runner appends the
-#                final-fire sentence to the prompt, so the model's
-#                final-fire behavior (degrade the send, record the day
-#                failed, send the failure push) keys off a deterministic
-#                flag instead of reading the clock
 #   shared_lock  optional extra lock path, also held for the whole run so
 #                sibling routines never overlap
 #   gate_jq      jq filter for the bash-side completion gate, evaluated
@@ -32,7 +27,7 @@
 # Every automation writes the canonical run-state contract (see
 # ../README.md, Machine-local state):
 #   {"date": "<scheduled ET day>", "status": "started" | "completed" |
-#    "failed", "attempts": N, "lastError": "...", "updatedAt": "..."}
+#    "failed", "lastError": "...", "updatedAt": "..."}
 # with per-automation extras (weekStart, outcome, lastDigestCompletedAt,
 # notes) allowed; the gate and the post-run check below read it.
 #
@@ -113,9 +108,10 @@ automation_run() {
   tomorrow="$(TZ='America/New_York' date -d "$today + 1 day" '+%F')"
   monday="$(TZ='America/New_York' date -d "$today $((dow - 1)) days ago" '+%F')"
 
-  # Bash-side completion gate: a later fire that finds the day completed
-  # exits before ever starting a model session. The same gate inside the
-  # skill or agent covers manual `opencode run` invocations.
+  # Bash-side completion gate: a fire that finds the day completed exits
+  # before ever starting a model session, so an overlapping or manual
+  # re-run never sends twice. The same gate inside the skill or agent
+  # covers manual `opencode run` invocations.
   if [[ -s "$state_dir/run-state.json" ]] && jq -e \
     --arg today "$today" --arg tomorrow "$tomorrow" --arg monday "$monday" \
     "${gate_jq:-$GATE_COMPLETED}" "$state_dir/run-state.json" >/dev/null 2>&1; then
@@ -142,30 +138,15 @@ automation_run() {
   [[ -n "${agent:-}" ]] && opencode_args+=(--agent "$agent")
   [[ -n "${session:-}" ]] && opencode_args+=(--session "$session")
 
-  # The runner knows which fire is the last of the day; the model's
-  # final-fire behavior keys off this sentence, not the clock.
-  local full_prompt="$prompt"
-  if [[ -n "${final_fire:-}" ]]; then
-    local ff_hh ff_mm now_min
-    ff_hh="${final_fire%%:*}"
-    ff_mm="${final_fire#*:}"
-    now_min=$((10#$(TZ='America/New_York' date '+%H') * 60 + \
-    10#$(TZ='America/New_York' date '+%M')))
-    if ((now_min >= 10#$ff_hh * 60 + 10#$ff_mm)); then
-      full_prompt="$prompt This is the final scheduled fire for today."
-    fi
-  fi
-
   automation_precheck
 
-  # Hard cap: a wedged run must die so the flock releases and the day's
-  # later fire can retry; the watchdog only alerts, it never kills
-  # (2026-12-17: a 06:00 Morning Brief fire hung at the send step for
-  # ~70 minutes before the cap existed).
+  # Hard cap: a wedged run must die so the flock releases; the watchdog
+  # only alerts, it never kills (2026-12-17: a 06:00 Morning Brief run
+  # hung at the send step for ~70 minutes before the cap existed).
   set +e
   timeout --kill-after=2m "${run_timeout:-1800}" opencode run --auto \
     --model "${model:-$AUTOMATION_MODEL}" "${opencode_args[@]}" \
-    "$full_prompt" 2>&1 | tee -a "$log_file"
+    "$prompt" 2>&1 | tee -a "$log_file"
   status=("${PIPESTATUS[@]}")
   set -e
   # The model's own exit decides the run's status; a failed log write
@@ -173,7 +154,7 @@ automation_run() {
 
   # A zero exit attests the CLI, not the work: the state file must exist
   # and have advanced for today, so a run that no-oped or misfired is
-  # caught now, while the day's later fire can still retry.
+  # caught now and the Automation Health watchdog reports the day.
   if [[ "${status[0]}" == 0 ]]; then
     if [[ ! -s "$state_dir/run-state.json" ]]; then
       automation_log "$run_name: model exited 0 but did not write the state file"

@@ -168,8 +168,8 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
 
    Send exactly one message. Never reply, forward, or send a second
    copy, and never send to any other address. If the send fails, do not
-   loop: leave the state unmarked so the next retry tries again, and say
-   so in the report.
+   loop: record the day `failed` with `lastError`, say so in the report,
+   and stop.
 
 6. **Mark the day complete**: after a successful send, write exactly the
    following JSON to `$HOME/.local/state/morning-brief/run-state.json`,
@@ -179,33 +179,30 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
    { "date": "<TODAY>", "status": "completed", "updatedAt": "<ISO 8601 ET now>" }
    ```
 
-   Write it only after the send succeeded. If anything failed, leave
-   the file unwritten (or holding an older date) so the scheduled retry
-   still runs.
+   Write it only after the send succeeded. If anything failed, instead
+   write `status` = `failed` with `lastError` naming what failed.
 
 7. **Report.** On success, the run report confirms only that one email
    was sent to `garret.patten@proton.me` and names the subject used —
    never paste the full body. Mention the run report separately if
-   Calendar or Google Tasks was unavailable. When the run prompt marks
-   this as the final scheduled fire of the day and it still cannot
-   send, write one clear failure message saying what failed and what is
-   needed to fix it.
+   Calendar or Google Tasks was unavailable. When the brief still cannot
+   be sent at all, write one clear failure message saying what failed
+   and what is needed to fix it.
 
 ## Failure handling
 
 - **Calendar or Tasks fails with an auth or availability error** (a
   re-authorization error, or the server answering nothing): follow the
-  shared failure policy — hold on any fire whose prompt does not say it
-  is the final scheduled fire of the day (send nothing, write no state,
-  say so in the run report; the retry re-gathers a complete brief),
-  and on the final scheduled fire send anyway with the affected section
-  reading exactly "Calendar unavailable (needs re-authorization)" or
-  "Google Tasks unavailable (needs re-authorization)".
+  shared failure policy — send anyway with the affected section reading
+  exactly "Calendar unavailable (needs re-authorization)" or "Google
+  Tasks unavailable (needs re-authorization)". Only if both Calendar
+  and Tasks failed, write one clear failure message instead of an
+  empty brief, set the day `failed`, and stop; the Automation Health
+  watchdog reports the missed day.
 - The day is marked complete only after a brief actually goes out
-  under these rules; a withheld brief leaves the state untouched so the
-  next fire re-runs the whole job.
-- **Gmail send fails:** never loop; leave the day unmarked so the next
-  retry tries again, and say so in the report.
+  under these rules.
+- **Gmail send fails:** never loop; record the day `failed` with
+  `lastError`, say so in the report, and stop.
 
 ## Guardrails
 
@@ -214,8 +211,7 @@ echo "$HOME/Projects/dotfiles")/config/opencode/references/brief-gathering.md`
   only through the Gmail MCP server. No replies, forwards, attachments,
   or drafts, and never a separate Today's Saint email.
 - A failed send is reported once and never retried in a loop; the state
-  file is only written after a successful send, so the next retry tries
-  the whole job again.
+  file records `failed` with `lastError` so the watchdog sees the day.
 - Never invent events, tasks, saints, sales, or news; omit anything not
   verified in this run.
 - Read-only everywhere except the state file: no calendar, task, note,

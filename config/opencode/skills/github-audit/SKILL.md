@@ -54,13 +54,12 @@ Load and follow the markdown files in `excubatio/github-standards` (README.md, l
 2. **Run-state check — do this first, every run.** Read
    `$HOME/.local/state/github-audit/run-state.json`. It holds
    `{"date": "<YYYY-MM-DD in America/New_York>", "status": "started" |
-"completed" | "failed", "attempts": N, "lastError": "...", "updatedAt": "..."}`.
+"completed" | "failed", "lastError": "...", "updatedAt": "..."}`.
    If `date` equals `TODAY` and `status` is `completed`, this run already
    finished: output only the single line "GitHub Standards Audit: this
    run already completed; nothing to do." and stop — touch nothing.
-   Otherwise write `date` = `TODAY`, `status` = `started`, `attempts`
-   incremented (reset to 1 when the date differs), `updatedAt` = now,
-   and keep any `lastError` until this run overwrites it. Then do the
+   Otherwise write `date` = `TODAY`, `status` = `started`, `updatedAt` =
+   now, and keep any `lastError` until this run overwrites it. Then do the
    full run.
 
 3. **Token rules.** Every `gh` call runs with the `GH_TOKEN` environment
@@ -71,9 +70,9 @@ Load and follow the markdown files in `excubatio/github-standards` (README.md, l
    any other credential for issue work: output one clear line naming
    what needs fixing (for example "GitHub Standards Audit: GH_TOKEN is
    not set; no audit ran."), record the access problem in the state
-   file's `lastError`, leave `status` = `started` so the next fire
-   retries, and stop — a transient access problem must never cancel the
-   month, and only step 11's final-attempt rule closes it. The GitHub
+   file's `lastError`, set `status` = `failed`, and stop — the watchdog
+   reports the failed month and the fix belongs in error handling, not
+   a retry. The GitHub
    MCP connector may be used
    for reads only — never create, edit, or close issues through it;
    issue work happens with `gh` only.
@@ -113,16 +112,16 @@ Load and follow the markdown files in `excubatio/github-standards` (README.md, l
    repository, titled `TODAY Standards Audit` (for example
    `2026-12-07 Standards Audit`). Repositories with zero findings get
    no issue. Before creating, search the repo's open and closed issues
-   for the title so a retry never files a duplicate:
+   for the title so a repeat run never files a duplicate:
 
    ```sh
    gh search issues --repo excubatio/$repo "Standards Audit"
    ```
 
-   On a retry, issues an earlier attempt today already created will
-   exist; the duplicate check must catch them, and the report should
-   still list them as today's new issues. Create via the REST API with
-   the body in a payload file:
+   On a repeat run the same day, issues an earlier attempt already
+   created will exist; the duplicate check must catch them, and the
+   report should still list them as today's new issues. Create via the
+   REST API with the body in a payload file:
 
    ```sh
    gh api repos/excubatio/$repo/issues -X POST --input /tmp/opencode/audit-issue.json
@@ -173,21 +172,17 @@ Load and follow the markdown files in `excubatio/github-standards` (README.md, l
     (The scheduled runner captures this output in
     `~/.local/state/github-audit/run.log`.) Only after writing that
     report, write `status` = `completed` to the state file from step 2.
-    An access problem that you fully reported leaves `status` =
-    `started` with the problem in `lastError`, so the next fire
-    retries. If no issues were filed and there was no access problem,
-    write only a one-line summary (repos scanned, no findings) and then
-    write `status` = `completed`.
+    An access problem you could not work around means the audit did not
+    finish: write `status` = `failed` with the problem in `lastError`
+    so the watchdog reports it. If no issues were filed and there was
+    no access problem, write only a one-line summary (repos scanned, no
+    findings) and then write `status` = `completed`.
 
 11. **If the run can't finish** (an error, timeout, or the report
-    couldn't be built), record the failure in `lastError` and leave
-    `status` = `started` so the next fire retries; write no failure
-    report unless this is the last retry. If `attempts`
-    is 2 or more and it still can't finish, write one clear failure
-    message saying what failed and what's needed to fix it, then set
-    `status` = `failed` with `lastError` kept so nothing else fires
-    this month. Never write a report about a retry that succeeded
-    beyond the normal report.
+    couldn't be built), write one clear failure message saying what
+    failed and what's needed to fix it, then set `status` = `failed`
+    with `lastError` kept so the watchdog reports it and nothing else
+    runs this month.
 
 ## GitHub CLI Pitfalls
 
