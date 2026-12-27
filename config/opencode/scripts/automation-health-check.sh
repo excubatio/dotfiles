@@ -1438,7 +1438,7 @@ check_gh_auth() {
 # the server); AUTOMATION_HEALTH_SESSION_DB keeps fixture tests
 # deterministic. Sessions are "id:Label" entries, comma-separated.
 SESSION_DB="${AUTOMATION_HEALTH_SESSION_DB:-$HOME/.local/share/opencode/opencode.db}"
-PUSH_SESSIONS="${AUTOMATION_HEALTH_PUSH_SESSIONS:-ses_github_fixer:GitHub Fixer,ses_note_taker:Note Taker,ses_gmail_manager:Gmail Cleanup}"
+PUSH_SESSIONS="${AUTOMATION_HEALTH_PUSH_SESSIONS:-ses_github_fixer:GitHub Fixer,ses_note_taker:Note Taker}"
 PUSH_CALLBACK_WARN_DAYS="${AUTOMATION_HEALTH_PUSH_WARN_DAYS:-25}"
 
 push_callbacks_last_phone_ms() { # -> {sessionId: epochMillis|null}
@@ -1581,10 +1581,10 @@ check_files_sync() {
 
 # Obsidian Headless keeps ~/Notes in sync with Obsidian Sync through the
 # obsidian-sync.service user service (ubuntu-setup-scripts issue #118).
-# Sale Watch writes the sales list Morning Brief shows, edits from other
-# devices reach the server through it, and the Personal Reporter's
-# no-repeat log syncs back the same way — a stopped or failing sync
-# quietly serves stale data everywhere. Conflict files ("conflicted
+# Edits from other devices reach the server through it, and the Note
+# Taker's vault work runs against whatever copy the server holds — a
+# stopped or failing sync quietly serves stale data everywhere.
+# Conflict files ("conflicted
 # copy") mean two devices wrote the same note and one copy needs
 # resolving by hand.
 check_obsidian_sync() {
@@ -1597,7 +1597,7 @@ check_obsidian_sync() {
   if [[ "$state" != "active" ]]; then
     add_finding "obsidian-sync:inactive" warning \
       "obsidian-sync.service is ${state:-missing}" \
-      "The Obsidian Sync service is not running: Sale Watch State goes stale for Morning Brief, edits from other devices stop reaching the server, and the Personal Reporter log stops syncing back." \
+      "The Obsidian Sync service is not running: edits from other devices stop reaching the server, and the Note Taker's vault work runs against stale copies." \
       "systemctl --user status obsidian-sync.service; journalctl --user -u obsidian-sync.service -n 50"
   elif [[ "$enabled" != enabled* ]]; then
     add_finding "obsidian-sync:disabled" warning \

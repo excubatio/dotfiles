@@ -80,7 +80,10 @@ SECOND="2026-12-02" # day after the monthly GitHub Audit fires
 FRIDAY="2026-12-11"
 FIRST="2026-12-01"
 
-# The spec every fixture uses (matches provision-automations.sh).
+# The spec every fixture uses. Production (provision-automations.sh) no
+# longer carries Sale Watch or the three digest automations (moved back
+# to Grok Bot); they stay here so the checker's daily, weekday-only, and
+# evening-fire cadence classes keep test coverage.
 SPEC_ENTRIES=(
   "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
@@ -161,7 +164,7 @@ make_fixture() { # name [date-for-the-sync-log-mtime]
   if command -v python3 >/dev/null 2>&1; then
     AH_NOW="$(TZ='America/New_York' date -d "$sync_date -1 days 09:00" \
       '+%F %H:%M')"
-    seed_sessions 0 0 0
+    seed_sessions 0 0
   fi
 }
 
@@ -367,14 +370,14 @@ seed_baseline() {
     >"$STATE/automation-health/alerts.json"
 }
 
-seed_sessions() { # gf note gmail — days since each session's last phone
+seed_sessions() { # gf note — days since each session's last phone
   # message ("none" = a non-phone message only; the DB is recreated).
   # AH_NOW is parsed as Eastern December time (EST, -5), matching the
   # suite's fixed December clocks.
   local db="$HOME_DIR/.local/share/opencode/opencode.db"
   rm -f "$db"
   mkdir -p "$(dirname "$db")"
-  python3 - "$db" "${AH_NOW:-}" "$1" "$2" "$3" <<'PYEOF'
+  python3 - "$db" "${AH_NOW:-}" "$1" "$2" <<'PYEOF'
 import datetime, sqlite3, sys
 
 db = sys.argv[1]
@@ -388,7 +391,6 @@ i = 0
 for sid, age in (
     ("ses_github_fixer", sys.argv[3]),
     ("ses_note_taker", sys.argv[4]),
-    ("ses_gmail_manager", sys.argv[5]),
 ):
     if age == "none":
         ms, data = 0, '{"time":{"created":1},"text":"Scheduled run"}'
@@ -1287,7 +1289,7 @@ make_fixture pc-expired "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 35 1 1
+seed_sessions 35 1
 AH_NOW="$SATURDAY 11:00"
 run_check pc-expired
 assert_finding "an expired push callback is flagged" \
@@ -1301,7 +1303,7 @@ make_fixture pc-near "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 1 27 1
+seed_sessions 1 27
 AH_NOW="$SATURDAY 11:00"
 run_check pc-near
 assert_finding "a near-expiry push callback warns" \
@@ -1315,7 +1317,7 @@ make_fixture pc-fresh "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 5 5 5
+seed_sessions 5 5
 AH_NOW="$SATURDAY 11:00"
 run_check pc-fresh
 assert_absent_finding "a recent push callback stays quiet" \
@@ -1329,7 +1331,7 @@ make_fixture pc-unknown "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 1 1 none
+seed_sessions 1 1
 AH_NOW="$SATURDAY 11:00"
 run_check pc-unknown
 assert_absent_finding "an undated push callback stays out of the findings" \
