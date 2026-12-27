@@ -128,6 +128,10 @@ Contribution and automation notes for agents live in [`AGENTS.md`](./AGENTS.md).
 - **Fastfetch** — `config/fastfetch/` (OS-agnostic; the logo auto-selects per OS)
 - **Yazi** — `config/yazi/`
 - **Taskwarrior** — `taskwarrior/` (themes vendored in-repo)
+- **Grok Bot** — `config/grok-bot/` (deterministic Python/Bash helper scripts
+  for Grok Bot routines, kept separate from `config/opencode/scripts/` so server
+  provisioning ignores them; see
+  [config/grok-bot/README.md](./config/grok-bot/README.md)).
 - **OpenCode** — `config/opencode/` (AI agent config; config tree, skills, and
   scheduled-skill usage in
   [config/opencode/README.md](./config/opencode/README.md); Google Workspace
