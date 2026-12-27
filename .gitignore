@@ -11,3 +11,7 @@ node_modules/
 
 # Tmux
 config/tmux/plugins/
+
+# Python
+__pycache__/
+*.py[cod]
