@@ -7,7 +7,7 @@
 #   state_dir    the automation's state directory; also kept as a bare
 #                literal `state_dir=` line in the runner because the
 #                Automation Health checker greps it to find the state file
-#   run_name     human name used in every log line ("Week Ahead")
+#   run_name     human name used in every log line ("GitHub Standards Audit")
 #   skill        @skill mention, verified to exist before the run starts
 #   agent        agent name (--agent), verified to exist first
 #   session      session id (--session) for runners continuing a
@@ -28,8 +28,8 @@
 # ../README.md, Machine-local state):
 #   {"date": "<scheduled ET day>", "status": "started" | "completed" |
 #    "failed", "lastError": "...", "updatedAt": "..."}
-# with per-automation extras (weekStart, outcome, lastDigestCompletedAt,
-# notes) allowed; the gate and the post-run check below read it.
+# with per-automation extras (outcome, notes) allowed; the gate and the
+# post-run check below read it.
 #
 # A runner may also override `automation_precheck` (default: no-op) to
 # fail fast on missing prerequisites before the model is invoked.
