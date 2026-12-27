@@ -72,8 +72,8 @@ the global config and exists outside this repo). It points at
 `https://gmailmcp.googleapis.com/mcp/v1` with the same OAuth client, callback
 port, and `{env:…}` credential references as the committed Google servers,
 requesting only `https://www.googleapis.com/auth/gmail.modify offline_access`.
-It exists for the scheduled email automations — the Week Ahead preview
-and the Weekly Market Wrap — which need an
+It exists for the scheduled automation alerts — Automation Health —
+which need an
 unattended `send_message`. The system config allows
 `send_message`,
 read-only reads, and asks before every other Gmail tool. On the home

@@ -81,9 +81,10 @@ FRIDAY="2026-12-11"
 FIRST="2026-12-01"
 
 # The spec every fixture uses. Production (provision-automations.sh) no
-# longer carries Sale Watch or the three digest automations (moved back
-# to Grok Bot); they stay here so the checker's daily, weekday-only, and
-# evening-fire cadence classes keep test coverage.
+# longer carries Sale Watch, the three digest automations, Gmail
+# cleanup, Weekly Market Wrap, or Week Ahead (moved back to Grok Bot or
+# retired); they stay here so the checker's daily, weekday-only,
+# Friday-evening, and Sunday-evening cadence classes keep test coverage.
 SPEC_ENTRIES=(
   "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"

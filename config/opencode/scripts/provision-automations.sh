@@ -2,7 +2,7 @@
 # Recreate the scheduled automations in the OpenCode service database.
 # The automations live outside this repo (the service's own database), so
 # a rebuilt server starts with none until they are created again. This
-# script is idempotent: it creates the eight scheduled runs when missing
+# script is idempotent: it creates the six scheduled runs when missing
 # and replaces same-named entries whose schedule or command drifted.
 # Requires the OpenCode background service up (`opencode service
 # status`); schedules and behavior are documented in
@@ -33,10 +33,8 @@ dotfiles_dir="$(cat "$HOME/.dotfiles_path" 2>/dev/null || echo "$HOME/Projects/d
 # fixed by improving error handling, never by a retry fire.
 spec=(
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
-  "Weekly Market Wrap|30 19 * * 5|America/New_York|run-weekly-market-wrap.sh"
   "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
   "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
-  "Week Ahead Preview|0 18 * * 0|America/New_York|run-week-ahead.sh"
   "Note Taker standards check|0 7 * * 0|America/New_York|run-note-taker.sh"
   "GitHub Fixer daily fixes|0 8 * * *|America/New_York|run-github-fixer.sh"
   "Automation Health test|0 15 15 * *|America/New_York|run-automation-health-test.sh"
@@ -86,6 +84,8 @@ retired=(
   "Personal Reporter digest"
   "Sale Watch scan"
   "Gmail cleanup"
+  "Weekly Market Wrap"
+  "Week Ahead Preview"
 )
 for name in "${retired[@]}"; do
   id="$(jq -r --arg name "$name" \
