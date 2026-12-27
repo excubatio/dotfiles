@@ -16,9 +16,6 @@ and how a scheduled skill runs.
 - **`github-security-issues`** — weekly review of GitHub security alerts
   across all non-archived `excubatio` repos; files and maintains one
   tracking issue per alert (documented below).
-- **`weekly-market-wrap`** — Friday evening market wrap email: weekly
-  performance for indexes, commodities, rates, and Bitcoin, plus key
-  themes and next week's calendar (documented below).
 - **`github-audit`** — monthly audit of all owned GitHub repositories
   against
   [excubatio/github-standards](https://github.com/excubatio/github-standards),
@@ -28,9 +25,6 @@ and how a scheduled skill runs.
   OpenCode automation and the server itself, emailing
   `garret.patten@proton.me` only when something is wrong (documented
   below).
-- **`week-ahead`** — Sunday-evening preview of the coming Monday
-  through Sunday: calendars, holidays, liturgical highlights, due
-  tasks, weather, and heads-up notes, in one email (documented below).
 - **`resolve-issue`** — resolve a GitHub issue in the checked-out
   repository: branch off, fix, commit, push, and open a PR.
 - **`obsidian-skills`** — pinned submodule of Obsidian-related skills.
@@ -99,27 +93,6 @@ and the routine never closes issues, opens PRs, or dismisses alerts; it
 files and maintains issues only. Each Monday it also comments on any open
 tracking issue whose referenced alerts are now all fixed or dismissed,
 saying the alerts are resolved; closing those issues stays with Garret.
-
-## Weekly Market Wrap
-
-`skills/weekly-market-wrap/` replaces the former Weekly Market Wrap Grok
-automation. Each Friday-evening run gathers the trading week's
-Monday–Friday performance and themes with `websearch` and `webfetch`
-(Yahoo Finance, Reuters, CNBC, Morningstar, T. Rowe Price weekly
-commentary, CME FedWatch, Freddie Mac PMMS; Bloomberg when accessible),
-then sends exactly one email from the connected Gmail account to
-`garret.patten@proton.me` via the Gmail MCP server's `send_message` tool —
-a plain-text `body` with short lines plus an `htmlBody` of email-safe
-HTML, under 500 words, with the subject `Weekly Market Wrap — Week Ended
-Friday, <Date>`.
-
-The scoreboard covers the Dow, S&P 500, Nasdaq Composite, Russell 2000,
-WTI crude, gold, the U.S. Dollar Index, Bitcoin, VIX, the 2- and 10-year
-Treasury yields in basis-point changes, and a 30-year mortgage note from
-Freddie Mac; sections follow with key themes, best and worst S&P 500
-sectors, next week's calendar, near-term items, and the sources used.
-Numbers are never invented: a figure that cannot be verified in the run
-is omitted rather than guessed.
 
 ## Automation Health
 
@@ -261,54 +234,6 @@ opencode.service` and then re-runs the runner. A still-dead daemon ends
 in the fallback path above (`PENDING-ALERT.txt` plus a journal entry),
 and the next healthy run delivers the undelivered alert.
 
-## Week Ahead
-
-`skills/week-ahead/` previews the whole coming week (Monday through
-Sunday) in one email, so Garret can plan before the week starts. It
-runs Sundays at 6:00 PM ET and sends exactly one email per
-week from the connected Gmail account to `garret.patten@proton.me`
-(subject style `Week Ahead — Dec 14–20`, about 500 words, 24-hour ET
-times, plain-text plus email-safe HTML).
-
-- **Calendar**: the full Monday-to-Sunday window from the Personal,
-  Family, and Work calendars plus the subscribed Liturgical, US
-  Holidays, and (if present) Birthdays calendars, and games from the
-  subscribed team calendars (New York Giants, New Jersey Devils,
-  Boston College men's hockey; USMNT via websearch), each tagged
-  `[NFL]`, `[NHL]`, `[NCAA]`, or `[USMNT]` — all-day items
-  first, then timed items, multi-day events marked "continues",
-  birthdays and anniversaries on their day. Google Tasks items found
-  in calendar results are excluded (tasks belong only in Tasks).
-- **Week at a glance**: the liturgical season and Sunday, US holidays,
-  and Holy Days of Obligation — cross-checked against the USCCB
-  calendar (Atlanta governs; moved or lifted obligations come from the
-  USCCB source, never from memory). Memorials are left out entirely.
-- **Tasks**: from the Tasks and Systems lists, uncompleted only —
-  Overdue (due before Monday, which includes anything due Sunday that
-  is still open), then Due this week by day. Tasks without a due date
-  are omitted entirely.
-- **Weather — Milton, GA**: the week's outlook from the National
-  Weather Service, with any active alerts.
-- **Heads-up**: 2 to 4 computed notes — the busiest day, back-to-back
-  runs (three or more events within 15 minutes of each other), travel,
-  early starts, late events, and prep an event's own title or
-  description asks for. Never calendar-conflict warnings and nothing
-  about restaurant reservations.
-
-It is read-only everywhere except its state file: no calendar, task,
-or note writes anywhere. A source that returns nothing is written as
-"None."; a source that fails is named as unavailable, and a failed
-Calendar and Tasks together means nothing is sent (the Automation
-Health watchdog flags the missed Sunday).
-The guard is per week: `~/.local/state/week-ahead/run-state.json` holds
-`{"date", "weekStart", "status": "completed", "updatedAt"}`, written
-only after a
-successful send, so a repeat run (or an extra manual run) exits
-after one line once the preview went out. A run whose prompt contains
-the standalone token `[test]` sends a `[Test]`-prefixed preview without
-touching the
-state.
-
 ## Scheduled usage
 
 These skills run headlessly on the home server from OpenCode automations
@@ -325,7 +250,7 @@ Every runner shares one scaffolding library, `scripts/run-common.sh`
 ```sh
 timeout --kill-after=2m "$run_timeout" opencode run \
   --auto --model opencode-go/glm-5.3-flash \
-  "@week-ahead Send this week's Week Ahead preview."
+  "@github-security-issues Run this week's GitHub security issues review."
 ```
 
 - **Bash-side gate** — a repeat run reads the state file itself in bash
@@ -379,18 +304,12 @@ false` in its config turns it off).
   Gmail MCP → mark-sent path, against the isolated test state root,
   proving the alert channel works before a real failure needs it.
   Real state and alert memory are never touched.
-- Week Ahead runs Sundays at 6:00 PM ET; the
-  week-keyed state guard (the previewed week's Monday in `weekStart`)
-  keeps a repeat run from sending a second
-  preview for the same week.
 - Note Taker runs Sundays at 7:00 AM ET; the runner's state gate makes
   a repeat run a no-op after a
   completed week, and a failed run records the week failed and sends a
   phone push. This unattended weekly run edits notes across the whole
   vault, so it runs on the full GLM 5.3 model rather than the
   automation flash model.
-- Weekly Market Wrap runs Fridays at 7:30 PM ET; the completion guard
-  keeps a repeat run from sending a second email.
 - The `@skill` mention loads the skill deterministically for the headless
   run instead of relying on the model noticing its description.
 - `--auto` approves the permissions the runs need (read/edit, shell,
@@ -423,9 +342,8 @@ The pieces a new scheduled automation needs, in order:
    canonical state contract — gate on `status: completed` for the judged
    day, write `completed` only after the work succeeded, and write
    `failed` with `lastError` whenever the day cannot be completed (the
-   agents add a failure phone push). Shared
-   prose (calendars, tasks, weather, email format) lives in
-   `references/brief-gathering.md` — reference it instead of copying it.
+   agents add a failure phone push). Keep the skill self-contained —
+   write what it needs rather than copying prose between skills.
 2. **A runner** at `scripts/run-<name>.sh`: a thin wrapper that sources
    `run-common.sh` and calls `automation_run`, defining the config
    variables the library documents (`state_dir`, `run_name`, `skill` or
@@ -441,7 +359,7 @@ The pieces a new scheduled automation needs, in order:
 ~/.config/opencode/<dir>`) so the running daemon picks up the new
    files.
 4. **Machine-local state**: nothing to build — the canonical contract
-   covers it. Document any extra field (like `weekStart` or `outcome`)
+   covers it. Document any extra field (like `outcome`)
    in the Machine-local state section below.
 
 The watchdog picks the new automation up automatically from the spec,
@@ -476,11 +394,8 @@ Every automation writes the same canonical run-state contract to
   legacy encoding before the contract was unified.)
 
 The `date` key is the automation's judged day: today for the dailies
-and weekday routines, this Sunday for Note Taker and Week Ahead (Week
-Ahead also writes the previewed week's Monday in `weekStart`), the
-Friday for the Weekly Market Wrap plus that trading week's Monday in
-`weekStart`, so an off-schedule run can never re-send the same week's
-wrap. The Automation Health runner's own state adds `outcome` (`ok`
+and weekday routines, this Sunday for Note Taker. The Automation
+Health runner's own state adds `outcome` (`ok`
 for a silent healthy day, `alerted` for an emailed one, `failed` when
 the fallback ran) and `attempts` (state writes per day; the backstop
 re-run after an unfinished day is what trips the fallback); the two

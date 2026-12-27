@@ -432,8 +432,8 @@ check_automation() { # name cron tz runner
       (.status == "completed" or .status == "failed" or .status == "started")' \
       <<<"$state_json" >/dev/null; then
       # The canonical contract every automation writes (README,
-      # Machine-local state). Per-automation extras (weekStart, outcome,
-      # lastDigestCompletedAt, notes) ride along without changing the
+      # Machine-local state). Per-automation extras (outcome,
+      # notes) ride along without changing the
       # verdict: date is the judged day, status carries it.
       shape="canonical"
       st_date="$(jq -r '.date' <<<"$state_json")"
