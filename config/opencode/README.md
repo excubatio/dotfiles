@@ -18,20 +18,9 @@ and how a scheduled skill runs.
 - **`github-security-issues`** — weekly review of GitHub security alerts
   across all non-archived `excubatio` repos; files and maintains one
   tracking issue per alert (documented below).
-- **`cyber-security-brief`** — weekday morning email brief for an
-  application security engineer: CVEs, FinTech incidents, product security
-  trends, and financial-services regulatory items from the window since
-  the previous brief (documented below).
 - **`weekly-market-wrap`** — Friday evening market wrap email: weekly
   performance for indexes, commodities, rates, and Bitcoin, plus key
   themes and next week's calendar (documented below).
-- **`morning-brief`** — daily Morning Brief email: calendar, due and
-  overdue Google Tasks, saint and liturgical observance, weather,
-  today-relevant markets, headlines, and top sales (documented below).
-- **`personal-reporter`** — daily Personal Reporter digest email:
-  notable new developments across sports, North Georgia local news, his
-  two schools and BC sports, and his employer nCino, driven by coverage
-  rules in a Notes-tree file (documented below).
 - **`github-audit`** — monthly audit of all owned GitHub repositories
   against
   [excubatio/github-standards](https://github.com/excubatio/github-standards),
@@ -130,25 +119,6 @@ files and maintains issues only. Each Monday it also comments on any open
 tracking issue whose referenced alerts are now all fixed or dismissed,
 saying the alerts are resolved; closing those issues stays with Garret.
 
-## Cyber Security Morning Brief
-
-`skills/cyber-security-brief/` replaces the former Cyber Security Morning
-Brief Grok automation. Each weekday run researches the window since the
-previous brief with `websearch` (critical/high-severity CVEs and active
-exploitation, FinTech breaches and regulatory actions, application and
-product security trends, and banking-regulator / PCI SSC /
-data-protection guidance), then sends
-exactly one email from the connected Gmail account to
-`garret.patten@ncino.com` via the Gmail MCP server's `send_message` tool —
-a plain-text `body` with short lines plus an `htmlBody` of email-safe HTML
-(`<p>`, `<strong>`, `<ul>`, `<li>`), under 350 words, with the subject
-`Product security morning brief — <Weekday>, <Date>`.
-
-The Gmail MCP server is machine-local on the home server (see
-[docs/opencode/README.md](../../docs/opencode/README.md)); it is not part
-of the committed config variants. A failed send is reported once and never
-retried in a loop; no replies, forwards, or attachments are ever sent.
-
 ## Weekly Market Wrap
 
 `skills/weekly-market-wrap/` replaces the former Weekly Market Wrap Grok
@@ -169,90 +139,6 @@ Freddie Mac; sections follow with key themes, best and worst S&P 500
 sectors, next week's calendar, near-term items, and the sources used.
 Numbers are never invented: a figure that cannot be verified in the run
 is omitted rather than guessed.
-
-## Morning Brief
-
-`skills/morning-brief/` replaces the former "Morning Briefing" and
-"Today's Saint" Grok automations. Each run gathers every section itself
-with its full tools — never a saved check-only script and never a
-check-only report — then sends exactly one email from the connected
-Gmail account to `garret.patten@proton.me` via the Gmail MCP server's
-`send_message` tool, under 500 words with 24-hour times (ET) and the
-subject `Morning Brief — <Weekday>, <Month Day>`:
-
-- **Calendar** (Calendar MCP, read-only): today's events from Garret's
-  Personal, Family, and Work calendars plus the subscribed Liturgical
-  and US Holidays calendars, and games from the subscribed team
-  calendars (New York Giants, New Jersey Devils, Boston College men's
-  hockey; USMNT via websearch); Google Tasks items are excluded from
-  calendar results.
-- **Tasks** (Tasks MCP, read-only): open tasks from the Tasks and
-  Systems lists that are overdue or due today.
-- **Weather** for Milton, GA 30004.
-- **Today's Saint**: a proper observance on the General Roman Calendar
-  only — solemnity, feast, or memorial; the section is omitted on a
-  feria, and the Today line still names the liturgical day.
-- **Financial markets** limited to today-relevant items,
-  **Tech/US/World News** one-liners from the last 24 hours, and
-  **Top Sales** read from the Sale Watch State note (read-only, ~30%+
-  off, top three by discount; a note whose Updated footer is not
-  today gets a "Sales list not updated today." line).
-
-The email sections follow that order, led by a Today line (date, feast
-or observance, holiday).
-
-It is read-only everywhere except its state file:
-`$HOME/.local/state/morning-brief/run-state.json` holds
-`{"date", "status": "completed", "updatedAt"}` (ET), written only after
-the send
-succeeded, so a repeat run exits after one line and a failed send
-records `failed` without risking a duplicate email.
-
-## Personal Reporter
-
-`skills/personal-reporter/` replaces the former Personal Reporter Grok
-Bot. Each evening run builds Garret's digest of notable new developments
-since the last digest: sports (Braves, Yankees, Devils, Giants, Hawks,
-Chelsea, USMNT, plus Man City, College Football Top 25/CFP, star-level
-blockbuster moves, labor news, and Atlanta NHL expansion), local news
-(Milton, Alpharetta, Cumming, Roswell, Johns Creek, Woodstock, and the
-surrounding North Fulton / Forsyth / Cherokee area), his two schools
-(CBA Lincroft NJ and Boston College) and BC sports, and his employer
-nCino (NASDAQ: NCNO — products, partnerships, customers, earnings and
-guidance, analyst rating changes, and 5%+ NCNO moves).
-
-The rules live in a Notes-tree coverage file the run reads every time
-and follows exactly:
-`$HOME/Notes/Computers/AI/Agents/Personal Reporter/coverage.md`. The
-run researches with `websearch` and `webfetch` (the Grok-era X
-connector is gone; NCNO quotes come from stockanalysis.com and Yahoo
-Finance), opens every source page to verify its publish date before
-including an item, and skips anything already listed in the no-repeat
-log `$HOME/Notes/Computers/AI/Agents/Personal Reporter/reported.md`,
-which it appends to and trims to ~30 days — HELD entries (considered,
-not sent) before the send, REPORTED entries only after the email
-actually goes out, so a failed send leaves the items unlogged for the
-next day's run to rebuild the same digest. It never posts, replies,
-trades, or contacts anyone,
-and never touches restaurant reservations.
-
-Delivery is exactly one email from the connected Gmail account to
-`garret.patten@proton.me` (plain text plus email-safe HTML, subject
-`Personal Reporter — <Weekday>, <Month Day>`, casual, short, no emoji,
-no exclamation points, bullets grouped Sports / Local / Schools /
-BC Sports / nCino with empty groups omitted, each bullet linking its
-source with text rather than a bare URL). A day with nothing new
-and notable sends nothing at all.
-
-It is read-only everywhere except the no-repeat log and its state file:
-`$HOME/.local/state/personal-reporter/run-state.json` holds
-`{"date", "status": "started" | "completed" | "failed",
-"completedAt", "lastDigestCompletedAt"}` (ET). A run writes `started`
-before working and `completed` — setting `lastDigestCompletedAt` — only
-after a successful send or a confirmed nothing-new day, so a repeat run
-no-ops once the day is done; a failure sets `failed`, sends
-nothing, and leaves `lastDigestCompletedAt` unchanged so the next
-day's run covers the same window.
 
 ## Gmail Cleanup
 
@@ -390,8 +276,8 @@ start opencode.service`). ubuntu-setup-scripts provisions an
   errors (logged out or encryption password failures, or disconnects
   with no successful sync after the last one — routine reconnects that
   recover stay quiet), and the vault at `~/Notes` must hold no
-  `conflicted copy` files — a stopped sync quietly serves Morning
-  Brief a stale sales list, strands edits from other devices, and
+  `conflicted copy` files — a stopped sync quietly serves stale data to
+  everything reading the vault, strands edits from other devices, and
   maroons the Personal Reporter's no-repeat log.
 - **Backups** — backup-manager's `logs/backups-last-run.json`
   (`outcome` or any step `FAILED` is critical; `lastSuccessAt` older
@@ -442,10 +328,9 @@ and the next healthy run delivers the undelivered alert.
 
 ## Week Ahead
 
-`skills/week-ahead/` is the Sunday-evening counterpart to the Morning
-Brief: it previews the whole coming week (Monday through Sunday) in
-one email, so Garret can plan before the week starts. It runs Sundays
-at 6:00 PM ET and sends exactly one email per
+`skills/week-ahead/` previews the whole coming week (Monday through
+Sunday) in one email, so Garret can plan before the week starts. It
+runs Sundays at 6:00 PM ET and sends exactly one email per
 week from the connected Gmail account to `garret.patten@proton.me`
 (subject style `Week Ahead — Dec 14–20`, about 500 words, 24-hour ET
 times, plain-text plus email-safe HTML).
@@ -462,8 +347,7 @@ times, plain-text plus email-safe HTML).
 - **Week at a glance**: the liturgical season and Sunday, US holidays,
   and Holy Days of Obligation — cross-checked against the USCCB
   calendar (Atlanta governs; moved or lifted obligations come from the
-  USCCB source, never from memory). Memorials are left out; the
-  Morning Brief covers each day's saint.
+  USCCB source, never from memory). Memorials are left out entirely.
 - **Tasks**: from the Tasks and Systems lists, uncompleted only —
   Overdue (due before Monday, which includes anything due Sunday that
   is still open), then Due this week by day. Tasks without a due date
@@ -571,20 +455,8 @@ false` in its config turns it off).
   phone push. This unattended weekly run edits notes across the whole
   vault, so it runs on the full GLM 5.3 model rather than the
   automation flash model.
-- Cyber Security Morning Brief runs weekdays at 7:30 AM ET; the
-  completion guard keeps a repeat run from sending a second
-  email.
 - Weekly Market Wrap runs Fridays at 7:30 PM ET; the completion guard
   keeps a repeat run from sending a second email.
-- Morning Brief runs daily at 6:00 AM ET; the runner's state gate keeps
-  a repeat run from sending
-  a second brief. If Calendar or Tasks fails with an auth error the
-  skill degrades and sends with the failed section marked unavailable;
-  only when both Calendar and Tasks fail does it send a failure
-  message instead of an empty brief.
-- Personal Reporter runs daily at 7:00 PM ET; the completion guard
-  keeps a repeat run from re-running a finished day, and
-  a nothing-new day sends no email at all.
 - Gmail Cleanup runs Fridays at 8:30 AM ET (marketing cleanup),
   continuing the
   `ses_gmail_manager` session; the runner's state gate makes a repeat
@@ -608,7 +480,9 @@ The automations live only in the OpenCode service database, so a rebuilt
 server starts with none. `scripts/provision-automations.sh` recreates
 them idempotently over the server API (`opencode api`): it creates
 every entry in its spec when missing, replaces same-named entries whose
-schedule or command drifted, and leaves every other automation alone.
+schedule or command drifted, deletes any live automation named in its
+`retired` list (the record of what the spec no longer has), and leaves
+every other automation alone.
 It needs the
 OpenCode background service up; on the home server that service runs
 under a systemd user unit (`opencode.service`) provisioned by
@@ -684,10 +558,8 @@ Friday for the Weekly Market Wrap plus that trading week's Monday in
 wrap. The Automation Health runner's own state adds `outcome` (`ok`
 for a silent healthy day, `alerted` for an emailed one, `failed` when
 the fallback ran) and `attempts` (state writes per day; the backstop
-re-run after an unfinished day is what trips the fallback); Personal
-Reporter adds `completedAt` and
-`lastDigestCompletedAt`, the window anchor its next-day rebuild
-depends on; the two agents (Note Taker and GitHub Fixer) add `notes`
+re-run after an unfinished day is what trips the fallback); the two
+agents (Note Taker and GitHub Fixer) add `notes`
 and append
 the same record to `history.jsonl` alongside the state file; the Gmail
 cleanup also keeps `denied.jsonl`, the remember-list of Promos

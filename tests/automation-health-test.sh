@@ -80,7 +80,10 @@ SECOND="2026-12-02" # day after the monthly GitHub Audit fires
 FRIDAY="2026-12-11"
 FIRST="2026-12-01"
 
-# The spec every fixture uses (matches provision-automations.sh).
+# The spec every fixture uses. Production (provision-automations.sh) no
+# longer carries the three digest automations (moved back to Grok Bot);
+# they stay here so the checker's daily, weekday-only, and evening-fire
+# cadence classes keep test coverage.
 SPEC_ENTRIES=(
   "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"

@@ -2,9 +2,9 @@
 # Recreate the scheduled automations in the OpenCode service database.
 # The automations live outside this repo (the service's own database), so
 # a rebuilt server starts with none until they are created again. This
-# script is idempotent: it creates the thirteen scheduled runs when
-# missing and replaces same-named entries whose schedule or command
-# drifted. Requires the OpenCode background service up (`opencode service
+# script is idempotent: it creates the ten scheduled runs when missing
+# and replaces same-named entries whose schedule or command drifted.
+# Requires the OpenCode background service up (`opencode service
 # status`); schedules and behavior are documented in
 # ../README.md (Scheduled usage).
 set -euo pipefail
@@ -34,10 +34,7 @@ dotfiles_dir="$(cat "$HOME/.dotfiles_path" 2>/dev/null || echo "$HOME/Projects/d
 spec=(
   "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
-  "Cyber Security Morning Brief|30 7 * * 1-5|America/New_York|run-cyber-security-brief.sh"
   "Weekly Market Wrap|30 19 * * 5|America/New_York|run-weekly-market-wrap.sh"
-  "Morning Brief|0 6 * * *|America/New_York|run-morning-brief.sh"
-  "Personal Reporter digest|0 19 * * *|America/New_York|run-personal-reporter.sh"
   "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
   "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
   "Week Ahead Preview|0 18 * * 0|America/New_York|run-week-ahead.sh"
@@ -90,6 +87,23 @@ opencode api post /api/session --data "$(jq -nc \
   --arg dir "$HOME" \
   '{id: $id, title: "Gmail Cleanup",
     location: {directory: $dir}}')" >/dev/null
+
+# Automations removed from the spec; provisioning deletes any still live
+# so a removed schedule stops firing (idempotent). Prune a name from this
+# list once the deletion has been confirmed.
+retired=(
+  "Cyber Security Morning Brief"
+  "Morning Brief"
+  "Personal Reporter digest"
+)
+for name in "${retired[@]}"; do
+  id="$(jq -r --arg name "$name" \
+    '[.[] | select(.name == $name)][0].id // empty' <<<"$existing")"
+  if [[ -n "$id" ]]; then
+    opencode api delete "/api/experimental/automation/$id" >/dev/null
+    printf 'retired:  %s\n' "$name"
+  fi
+done
 
 for entry in "${spec[@]}"; do
   IFS='|' read -r name cron tz runner <<<"$entry"

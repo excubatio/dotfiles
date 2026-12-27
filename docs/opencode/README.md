@@ -72,9 +72,8 @@ the global config and exists outside this repo). It points at
 `https://gmailmcp.googleapis.com/mcp/v1` with the same OAuth client, callback
 port, and `{env:…}` credential references as the committed Google servers,
 requesting only `https://www.googleapis.com/auth/gmail.modify offline_access`.
-It exists for the scheduled email automations — Morning Brief, the Cyber
-Security Morning Brief, the Weekly Market Wrap, and the Personal
-Reporter — which need an
+It exists for the scheduled email automations — the Week Ahead preview
+and the Weekly Market Wrap — which need an
 unattended `send_message`, and for the Gmail cleanup skill, whose
 unattended trash, label, and filter writes the scheduled run's `--auto`
 approves over the ask rules here (attended requests in the

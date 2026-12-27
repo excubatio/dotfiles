@@ -1581,7 +1581,7 @@ check_files_sync() {
 
 # Obsidian Headless keeps ~/Notes in sync with Obsidian Sync through the
 # obsidian-sync.service user service (ubuntu-setup-scripts issue #118).
-# Sale Watch writes the sales list Morning Brief shows, edits from other
+# Sale Watch maintains the Sale Watch State note, edits from other
 # devices reach the server through it, and the Personal Reporter's
 # no-repeat log syncs back the same way — a stopped or failing sync
 # quietly serves stale data everywhere. Conflict files ("conflicted
@@ -1597,7 +1597,7 @@ check_obsidian_sync() {
   if [[ "$state" != "active" ]]; then
     add_finding "obsidian-sync:inactive" warning \
       "obsidian-sync.service is ${state:-missing}" \
-      "The Obsidian Sync service is not running: Sale Watch State goes stale for Morning Brief, edits from other devices stop reaching the server, and the Personal Reporter log stops syncing back." \
+      "The Obsidian Sync service is not running: Sale Watch State goes stale, edits from other devices stop reaching the server, and the Personal Reporter log stops syncing back." \
       "systemctl --user status obsidian-sync.service; journalctl --user -u obsidian-sync.service -n 50"
   elif [[ "$enabled" != enabled* ]]; then
     add_finding "obsidian-sync:disabled" warning \

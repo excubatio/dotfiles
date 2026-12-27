@@ -1,10 +1,9 @@
 # Brief-gathering shared spec
 
-The gathering rules the Morning Brief and Week Ahead email skills have in
-common. Both skills load this file first and follow it exactly; each
-skill's own SKILL.md keeps only what is unique to it (the brief: one day,
-saints, markets, news, sales; the preview: the whole week, holidays,
-liturgical highlights, heads-up notes). When this file and a skill
+The gathering rules the Week Ahead email skill follows. The skill loads
+this file first and follows it exactly; the skill's own SKILL.md keeps
+only what is unique to it (the preview: the whole week, holidays,
+liturgical highlights, heads-up notes). When this file and the skill
 disagree, this file wins and the disagreement is a bug to report to
 Garret.
 
@@ -26,8 +25,7 @@ Garret's own calendars:
 - Work: `664db7d7a21593f320238c5cb35af170866796e1cbbd2ae3becc058e9322706a@group.calendar.google.com`
 
 Subscribed calendars, resolved by name with `list_calendars`:
-**Liturgical**, **US Holidays**, and, for the Week Ahead only,
-**Birthdays** if one exists.
+**Liturgical**, **US Holidays**, and **Birthdays** if one exists.
 
 Team calendars, also resolved with `list_calendars`:
 
@@ -95,7 +93,7 @@ failed source is named as unavailable.
 
 ## Calendar and Tasks failures (degrade, then send)
 
-Both skills share one policy; there is no retry fire, so a failure must
+One policy; there is no retry fire, so a failure must
 degrade rather than wait:
 
 - A Calendar or Tasks failure (an auth or re-authorization error, or the
