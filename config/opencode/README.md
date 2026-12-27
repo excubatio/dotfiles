@@ -13,8 +13,6 @@ and how a scheduled skill runs.
 
 ## Skills
 
-- **`sale-watch`** — daily scan of preferred shops for significant online
-  sales; maintains the Sale Watch State note (documented below).
 - **`github-security-issues`** — weekly review of GitHub security alerts
   across all non-archived `excubatio` repos; files and maintains one
   tracking issue per alert (documented below).
@@ -30,10 +28,6 @@ and how a scheduled skill runs.
   OpenCode automation and the server itself, emailing
   `garret.patten@proton.me` only when something is wrong (documented
   below).
-- **`gmail-cleanup`** — Friday Gmail marketing cleanup: trashes pure
-  marketing mail in the window since the last completed run,
-  unsubscribes through one-click links, and lists Promos filter
-  candidates for his approval (documented below).
 - **`week-ahead`** — Sunday-evening preview of the coming Monday
   through Sunday: calendars, holidays, liturgical highlights, due
   tasks, weather, and heads-up notes, in one email (documented below).
@@ -72,31 +66,18 @@ for the `GitHub Fixer daily fixes` automation, continuing the dedicated
 `ses_github_fixer` session in the Projects directory — the session
 Garret picks issues in, from the OpenCode mobile app or anywhere.
 
-The Gmail cleanup was the **Gmail Manager** agent's routine until
-2026-12-22, when it moved to the `gmail-cleanup` skill (see Gmail
-Cleanup below) and the agent — recreated from the former Gmail Manager
-Grok Bot — was deleted: one scheduled routine did not need an agent.
-The weekday recruiter sweep had already left the agent on 2026-12-20;
-Grok Bot owns it again.
+The Gmail routines were the **Gmail Manager** agent's until the weekday
+recruiter sweep left it on 2026-12-20 (Grok Bot owns it again) and the
+Friday cleanup moved to the `gmail-cleanup` skill on 2026-12-22; the
+agent was then deleted — one scheduled routine did not need an agent.
+The cleanup itself moved back to Grok Bot on 2026-12-27 and the skill
+was removed.
 
 The running daemon discovers agent files when the `agents/` symlink
 itself changes (its file watcher cannot see inside the symlink target):
 after adding an agent file, replace the symlink —
 `ln -sfn "$DOTFILES/config/opencode/agents" ~/.config/opencode/agents`
 — or restart the service, so the daemon picks it up.
-
-## Sale Watch
-
-`skills/sale-watch/` replaces the former Sale Watch Grok Bot. Each run
-checks every shop listed in the **Monitored Shops** section of the Sale
-Watch State note for significant online sales (typically ~25%+ off or major
-events, online only) and rewrites that note's **Active Sales** section so it
-lists only currently active qualifying sales — one alphabetical
-`**Store**:` bullet each — then runs markdownlint against the vault's
-`.markdownlint.jsonc`.
-
-The note lives at `$HOME/Notes/Computers/AI/Agents/Sale Watch/Sale Watch
-State.md`. Runs edit it as a plain file and never use the Obsidian app.
 
 ## GitHub Security Issues
 
@@ -139,51 +120,6 @@ Freddie Mac; sections follow with key themes, best and worst S&P 500
 sectors, next week's calendar, near-term items, and the sources used.
 Numbers are never invented: a figure that cannot be verified in the run
 is omitted rather than guessed.
-
-## Gmail Cleanup
-
-`skills/gmail-cleanup/` (formerly the Gmail Manager agent — see Agents
-above) runs Garret's Gmail cleanup routine through the machine-local
-Gmail MCP server, reporting into the dedicated `ses_gmail_manager`
-session so he reads one thread for it. It never sends: `send_message`,
-`reply`, and `forward` are forbidden by the skill's hard rules, and in
-an unattended run the runner's `--auto` approves the machine config's
-`ask` rules for the trash, label, and filter writes the routine needs,
-while attended requests in the session still prompt. Everything it
-writes is a trash or an approved filter.
-
-- **Friday cleanup** — Fridays at 8:30 AM ET. The window is the time
-  since the last completed run (8 days on a first run) — the cleanup
-  never pages the whole inbox. Each run trashes pure marketing mail
-  that arrived inside the window and is
-  still in the inbox, and unsubscribes only through one-click HTTPS
-  links (a GET, or an RFC 8058 one-click POST via `curl`). Recruiter,
-  security, account, receipt, order, and personal mail are never
-  touched; anything uncertain is reported, never moved. A marketing
-  sender that sent 2 or more emails in the last 30 days is listed as a
-  Promos filter candidate to approve or deny in the session — filters
-  are created only after Garret approves, never unprompted, and denies
-  are remembered so they are not re-offered. The report stays silent
-  when nothing was trashed, nothing was unsubscribed, and nothing
-  needs a decision. (The weekday recruiter sweep ran here from
-  2026-12-19 to 2026-12-20; Grok Bot owns it again.)
-
-2026-12-25 incident: deleting the `gmail-manager` agent did not clear
-the `agent` pin on the dedicated `ses_gmail_manager` session, so every
-`opencode run --session` failed with `Agent not found: "gmail-manager"`
-and all three Friday fires died before the model ran. Skill runners
-never pass `--agent`; the pin came from the agent-era runs. The fix —
-relevant to any dedicated session whose agent was removed — was
-export-session, delete, re-import with `info.agent` omitted (PATCH and
-`session.switchAgent` cannot clear it; `null` is rejected), preserving
-the thread and the push callback. Backup:
-`~/.local/state/gmail-cleanup/session-backup-2026-12-25.json`.
-
-State: `$HOME/.local/state/gmail-cleanup/` with the
-`{"date", "status", "notes"}` run-state in the canonical shape (written
-only after the routine finished, so a repeat run exits after one
-line and a failure records `failed`) plus `history.jsonl` and
-`denied.jsonl`, the remember-list of denied Promos candidates.
 
 ## Automation Health
 
@@ -276,9 +212,8 @@ start opencode.service`). ubuntu-setup-scripts provisions an
   errors (logged out or encryption password failures, or disconnects
   with no successful sync after the last one — routine reconnects that
   recover stay quiet), and the vault at `~/Notes` must hold no
-  `conflicted copy` files — a stopped sync quietly serves stale data to
-  everything reading the vault, strands edits from other devices, and
-  maroons the Personal Reporter's no-repeat log.
+  `conflicted copy` files — a stopped sync serves stale data to
+  everything reading the vault and strands edits from other devices.
 - **Backups** — backup-manager's `logs/backups-last-run.json`
   (`outcome` or any step `FAILED` is critical; `lastSuccessAt` older
   than 8 days warns, 15 days is critical) and
@@ -390,7 +325,7 @@ Every runner shares one scaffolding library, `scripts/run-common.sh`
 ```sh
 timeout --kill-after=2m "$run_timeout" opencode run \
   --auto --model opencode-go/glm-5.3-flash \
-  "@sale-watch Run today's Sale Watch scan."
+  "@week-ahead Send this week's Week Ahead preview."
 ```
 
 - **Bash-side gate** — a repeat run reads the state file itself in bash
@@ -419,7 +354,6 @@ timeout --kill-after=2m "$run_timeout" opencode run \
   (one generation back), and the starting/finished line pair is
   guaranteed on every exit path.
 
-- Sale Watch runs every morning at 5:00 AM ET.
 - GitHub Security Issues runs on Mondays at 5:00 AM ET, done before
   GitHub Fixer's 8 AM Daily Fixes.
 - GitHub Fixer runs daily at 8:00 AM ET; the runner's state gate makes
@@ -457,15 +391,6 @@ false` in its config turns it off).
   automation flash model.
 - Weekly Market Wrap runs Fridays at 7:30 PM ET; the completion guard
   keeps a repeat run from sending a second email.
-- Gmail Cleanup runs Fridays at 8:30 AM ET (marketing cleanup),
-  continuing the
-  `ses_gmail_manager` session; the runner's state gate makes a repeat
-  run a no-op after a completed day, and a failed run records the day
-  failed and sends a phone push. The cleanup is report-only for
-  filters —
-  candidates are listed, and filters are created only after Garret
-  approves in the session. (The weekday recruiter sweep ran here from
-  2026-12-19 to 2026-12-20; Grok Bot owns it again.)
 - The `@skill` mention loads the skill deterministically for the headless
   run instead of relying on the model noticing its description.
 - `--auto` approves the permissions the runs need (read/edit, shell,
@@ -561,9 +486,7 @@ the fallback ran) and `attempts` (state writes per day; the backstop
 re-run after an unfinished day is what trips the fallback); the two
 agents (Note Taker and GitHub Fixer) add `notes`
 and append
-the same record to `history.jsonl` alongside the state file; the Gmail
-cleanup also keeps `denied.jsonl`, the remember-list of Promos
-candidates Garret denied so they are not re-offered.
+the same record to `history.jsonl` alongside the state file.
 
 A missing file, an older date, or any other status counts as not
 completed, in both the runner's bash-side gate and each skill's own

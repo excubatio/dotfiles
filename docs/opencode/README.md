@@ -74,10 +74,7 @@ port, and `{env:…}` credential references as the committed Google servers,
 requesting only `https://www.googleapis.com/auth/gmail.modify offline_access`.
 It exists for the scheduled email automations — the Week Ahead preview
 and the Weekly Market Wrap — which need an
-unattended `send_message`, and for the Gmail cleanup skill, whose
-unattended trash, label, and filter writes the scheduled run's `--auto`
-approves over the ask rules here (attended requests in the
-`ses_gmail_manager` session still prompt). The system config allows
+unattended `send_message`. The system config allows
 `send_message`,
 read-only reads, and asks before every other Gmail tool. On the home
 server the `/etc/opencode/opencode.jsonc` block is written by

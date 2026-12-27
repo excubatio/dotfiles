@@ -7,7 +7,7 @@
 #   state_dir    the automation's state directory; also kept as a bare
 #                literal `state_dir=` line in the runner because the
 #                Automation Health checker greps it to find the state file
-#   run_name     human name used in every log line ("Sale Watch")
+#   run_name     human name used in every log line ("Week Ahead")
 #   skill        @skill mention, verified to exist before the run starts
 #   agent        agent name (--agent), verified to exist first
 #   session      session id (--session) for runners continuing a
