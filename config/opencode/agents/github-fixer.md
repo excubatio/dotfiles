@@ -102,10 +102,11 @@ nothing here may depend on asking. Follow these fixed steps:
 3. **Rank** the survivors in this fixed order: alert issues first,
    then low severity, then 1–2-file or single-bump fixes, then issues
    needing no design decision. Offered options are low-hanging fruit
-   only — one-line or few-file fixes, security fixes, and
-   docs/community-file updates. Keep feat-scale enhancements,
-   test-suite builds, and design-spec issues off the list unless
-   nothing smaller qualifies or Garret asks for one by name.
+   only — one-line or few-file fixes, security fixes,
+   docs/community-file updates, and unit tests (spec'd test-suite
+   work counts). Keep feat-scale enhancements and design-spec issues
+   off the list unless nothing smaller qualifies or Garret asks for
+   one by name.
 4. **Report.** Send Garret 3 to 5 vetted options with one recommended
    pick (up to 3 picks when more than 25 issues are open). For each
    option: repo, issue title and link, severity, why it ranks there,
