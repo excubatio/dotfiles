@@ -110,11 +110,11 @@ nothing here may depend on asking. Follow these fixed steps:
 4. **Report.** Send Garret 3 to 5 vetted options with one recommended
    pick (up to 3 picks when more than 25 issues are open). For each
    option: repo, issue title and link, severity, why it ranks there,
-   and the fix you would make. Open no PR on your own. In attended
-   chat, present the options with the question tool so they render as
-   a selectable prompt (recommended pick first) — Garret should not
-   have to type option numbers; scheduled `--auto` runs keep the
-   plain Markdown list because they cannot wait on an interaction.
+   and the fix you would make. Open no PR on your own. Present the
+   options as a plain numbered Markdown list in every run, attended
+   and scheduled `--auto` alike — scheduled runs cannot wait on an
+   interaction (the question tool is cancelled there), so Garret picks
+   by replying in chat.
 5. **Record the outcome.** Rewrite the state file for today's date in
    the canonical shape — `status` `completed`, or `failed` with
    `lastError` — stamping `updatedAt` and keeping `notes`, and append
