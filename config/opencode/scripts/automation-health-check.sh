@@ -1438,7 +1438,7 @@ check_gh_auth() {
 # the server); AUTOMATION_HEALTH_SESSION_DB keeps fixture tests
 # deterministic. Sessions are "id:Label" entries, comma-separated.
 SESSION_DB="${AUTOMATION_HEALTH_SESSION_DB:-$HOME/.local/share/opencode/opencode.db}"
-PUSH_SESSIONS="${AUTOMATION_HEALTH_PUSH_SESSIONS:-ses_github_fixer:GitHub Fixer,ses_note_taker:Note Taker}"
+PUSH_SESSIONS="${AUTOMATION_HEALTH_PUSH_SESSIONS:-ses_github_fixer:GitHub Fixer}"
 PUSH_CALLBACK_WARN_DAYS="${AUTOMATION_HEALTH_PUSH_WARN_DAYS:-25}"
 
 push_callbacks_last_phone_ms() { # -> {sessionId: epochMillis|null}

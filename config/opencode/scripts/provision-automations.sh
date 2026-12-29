@@ -35,7 +35,6 @@ spec=(
   "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
   "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
   "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
-  "Note Taker standards check|0 7 * * 0|America/New_York|run-note-taker.sh"
   "GitHub Fixer daily fixes|0 8 * * *|America/New_York|run-github-fixer.sh"
   "Automation Health test|0 15 15 * *|America/New_York|run-automation-health-test.sh"
 )
@@ -51,17 +50,6 @@ opencode api post /api/session --data "$(jq -nc \
   --arg id "$session_id" \
   --arg dir "$dotfiles_dir" \
   '{id: $id, title: "Automation provisioning (provision-automations.sh)",
-    location: {directory: $dir}}')" >/dev/null
-
-# The Note Taker runner continues this dedicated session (see
-# run-note-taker.sh); create it in the Notes directory when that vault
-# exists (the home server), else in the home directory.
-note_taker_dir="$HOME/Notes"
-[[ -d "$note_taker_dir" ]] || note_taker_dir="$HOME"
-opencode api post /api/session --data "$(jq -nc \
-  --arg id "ses_note_taker" \
-  --arg dir "$note_taker_dir" \
-  '{id: $id, title: "Note Taker",
     location: {directory: $dir}}')" >/dev/null
 
 # The GitHub Fixer runner continues this dedicated session (see
@@ -84,6 +72,7 @@ retired=(
   "Personal Reporter digest"
   "Sale Watch scan"
   "Gmail cleanup"
+  "Note Taker standards check"
   "Weekly Market Wrap"
   "Week Ahead Preview"
 )
