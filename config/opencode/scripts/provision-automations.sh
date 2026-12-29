@@ -72,7 +72,6 @@ retired=(
   "Personal Reporter digest"
   "Sale Watch scan"
   "Gmail cleanup"
-  "Note Taker standards check"
   "Weekly Market Wrap"
   "Week Ahead Preview"
 )
