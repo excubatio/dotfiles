@@ -31,20 +31,11 @@ and how a scheduled skill runs.
 
 ## Agents
 
-`agents/note-taker.md` defines Garret's **Note Taker** agent, recreated
-from the former Grok Bot. It manages the Obsidian vault at `$HOME/Notes`
-and the Notion workspace: general note management on request, plus the
-weekly Sunday standards check documented in Scheduled usage below. Its
-`permissions` enforce the hard rules — Notion page/database/comment
-deletion denied, vault README/AGENTS edits denied, and deleting any
-Obsidian note asking — and the Markdown body is the system prompt with
-the rest of the rules, the weekly check's fixed steps, and the state
-file contract. `scripts/run-note-taker.sh` runs it headlessly for the
-`Note Taker standards check` automation, continuing the dedicated
-`ses_note_taker` session in the Notes directory — the same session the
-OpenCode mobile app can open; sending it one message from the phone
-attaches the push callback its failure alert needs (renew it
-monthly). Interactively, select the agent in any session.
+The Note Taker agent managed Garret's Obsidian vault (`$HOME/Notes`)
+and his Notion workspace. It was removed on 2026-12-29 — its duties
+migrated back to Grok Bot — and the `Note Taker standards check`
+automation, the dedicated `ses_note_taker` session, and the
+`note-taker` state directory went with it.
 
 `agents/github-fixer.md` defines Garret's **GitHub Fixer** agent,
 recreated from the Grok Bot "Coder" (its original name). It resolves
@@ -265,8 +256,8 @@ timeout --kill-after=2m "$run_timeout" opencode run \
   `@skill` mention, a missing state write) is caught immediately and
   the Automation Health watchdog reports the day.
 - **Hard cap** — every runner caps its `opencode run` at 30 minutes (60
-  for the monthly standards audit, the Note Taker, and the GitHub
-  Fixer). A run that hits the cap is killed, logs `run finished
+  for the monthly standards audit and the GitHub Fixer). A run that hits
+  the cap is killed, logs `run finished
 (status 124)`, and releases the runner's flock;
   the Automation Health watchdog then reports the timed-out day as a
   failed run.
@@ -304,12 +295,6 @@ false` in its config turns it off).
   Gmail MCP → mark-sent path, against the isolated test state root,
   proving the alert channel works before a real failure needs it.
   Real state and alert memory are never touched.
-- Note Taker runs Sundays at 7:00 AM ET; the runner's state gate makes
-  a repeat run a no-op after a
-  completed week, and a failed run records the week failed and sends a
-  phone push. This unattended weekly run edits notes across the whole
-  vault, so it runs on the full GLM 5.3 model rather than the
-  automation flash model.
 - The `@skill` mention loads the skill deterministically for the headless
   run instead of relying on the model noticing its description.
 - `--auto` approves the permissions the runs need (read/edit, shell,
@@ -394,13 +379,13 @@ Every automation writes the same canonical run-state contract to
   legacy encoding before the contract was unified.)
 
 The `date` key is the automation's judged day: today for the dailies
-and weekday routines, this Sunday for Note Taker. The Automation
+and weekday routines. The Automation
 Health runner's own state adds `outcome` (`ok`
 for a silent healthy day, `alerted` for an emailed one, `failed` when
 the fallback ran) and `attempts` (state writes per day; the backstop
-re-run after an unfinished day is what trips the fallback); the two
-agents (Note Taker and GitHub Fixer) add `notes`
-and append
+re-run after an unfinished day is what trips the fallback); the
+GitHub Fixer agent adds `notes`
+and appends
 the same record to `history.jsonl` alongside the state file.
 
 A missing file, an older date, or any other status counts as not
