@@ -66,15 +66,7 @@ opencode api post /api/session --data "$(jq -nc \
 # Automations removed from the spec; provisioning deletes any still live
 # so a removed schedule stops firing (idempotent). Prune a name from this
 # list once the deletion has been confirmed.
-retired=(
-  "Cyber Security Morning Brief"
-  "Morning Brief"
-  "Personal Reporter digest"
-  "Sale Watch scan"
-  "Gmail cleanup"
-  "Weekly Market Wrap"
-  "Week Ahead Preview"
-)
+retired=()
 for name in "${retired[@]}"; do
   id="$(jq -r --arg name "$name" \
     '[.[] | select(.name == $name)][0].id // empty' <<<"$existing")"
