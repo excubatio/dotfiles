@@ -2,7 +2,7 @@
 # Recreate the scheduled automations in the OpenCode service database.
 # The automations live outside this repo (the service's own database), so
 # a rebuilt server starts with none until they are created again. This
-# script is idempotent: it creates the six scheduled runs when missing
+# script is idempotent: it creates the five scheduled runs when missing
 # and replaces same-named entries whose schedule or command drifted.
 # Requires the OpenCode background service up (`opencode service
 # status`); schedules and behavior are documented in
@@ -32,10 +32,10 @@ dotfiles_dir="$(cat "$HOME/.dotfiles_path" 2>/dev/null || echo "$HOME/Projects/d
 # One scheduled fire per automation: a failure is recorded `failed` and
 # fixed by improving error handling, never by a retry fire.
 spec=(
-  "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
-  "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
+  "Scanner weekly scan|0 5 * * 1|America/New_York|run-scanner.sh"
+  "Auditor standards audit|0 6 1 * *|America/New_York|run-auditor.sh"
   "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
-  "GitHub Fixer daily fixes|0 8 * * *|America/New_York|run-github-fixer.sh"
+  "Fixer daily fixes|0 8 * * *|America/New_York|run-fixer.sh"
   "Automation Health test|0 15 15 * *|America/New_York|run-automation-health-test.sh"
 )
 
@@ -52,21 +52,29 @@ opencode api post /api/session --data "$(jq -nc \
   '{id: $id, title: "Automation provisioning (provision-automations.sh)",
     location: {directory: $dir}}')" >/dev/null
 
-# The GitHub Fixer runner continues this dedicated session (see
-# run-github-fixer.sh); create it in the Projects directory when that
-# exists (repos are cloned there), else in the home directory.
-github_fixer_dir="$HOME/Projects"
-[[ -d "$github_fixer_dir" ]] || github_fixer_dir="$HOME"
-opencode api post /api/session --data "$(jq -nc \
-  --arg id "ses_github_fixer" \
-  --arg dir "$github_fixer_dir" \
-  '{id: $id, title: "GitHub Fixer",
-    location: {directory: $dir}}')" >/dev/null
+# The agent runners continue these dedicated sessions (see their
+# runners); create each in the Projects directory when that exists
+# (repos are cloned there), else in the home directory.
+agent_session_dir="$HOME/Projects"
+[[ -d "$agent_session_dir" ]] || agent_session_dir="$HOME"
+for agent_session in "ses_scanner:Scanner" "ses_auditor:Auditor" "ses_fixer:Fixer"; do
+  IFS=':' read -r agent_sid agent_title <<<"$agent_session"
+  opencode api post /api/session --data "$(jq -nc \
+    --arg id "$agent_sid" \
+    --arg dir "$agent_session_dir" \
+    --arg title "$agent_title" \
+    '{id: $id, title: $title,
+      location: {directory: $dir}}')" >/dev/null
+done
 
-# Automations removed from the spec; provisioning deletes any still live
-# so a removed schedule stops firing (idempotent). Prune a name from this
-# list once the deletion has been confirmed.
-retired=()
+# Automations removed from the spec or renamed; provisioning deletes
+# any still live so an old schedule stops firing (idempotent). Prune
+# a name from this list once the deletion has been confirmed.
+retired=(
+  "GitHub Security Issues review"
+  "GitHub Standards Audit"
+  "GitHub Fixer daily fixes"
+)
 for name in "${retired[@]}"; do
   id="$(jq -r --arg name "$name" \
     '[.[] | select(.name == $name)][0].id // empty' <<<"$existing")"

@@ -76,7 +76,7 @@ trap 'rm -rf "$FIXTURE_ROOT"' EXIT
 SUNDAY="2026-12-13" # a Sunday, for the all-clear cases
 SATURDAY="2026-12-12"
 MONDAY="2026-12-14"
-SECOND="2026-12-02" # day after the monthly GitHub Audit fires
+SECOND="2026-12-02" # day after the monthly Auditor audit fires
 FRIDAY="2026-12-11"
 FIRST="2026-12-01"
 
@@ -85,14 +85,16 @@ FIRST="2026-12-01"
 # cleanup, Weekly Market Wrap, or Week Ahead (moved back to Grok Bot or
 # retired); they stay here so the checker's daily, weekday-only,
 # Friday-evening, and Sunday-evening cadence classes keep test coverage.
+# Scanner, Auditor, and Fixer mirror the production names from the
+# 2026-12-30 agent overhaul.
 SPEC_ENTRIES=(
   "Sale Watch scan|0 5 * * *|America/New_York|run-sale-watch.sh"
-  "GitHub Security Issues review|0 5 * * 1|America/New_York|run-github-security.sh"
+  "Scanner weekly scan|0 5 * * 1|America/New_York|run-scanner.sh"
   "Cyber Security Morning Brief|30 7 * * 1-5|America/New_York|run-cyber-security-brief.sh"
   "Weekly Market Wrap|30 19 * * 5|America/New_York|run-weekly-market-wrap.sh"
   "Morning Brief|0 6 * * *|America/New_York|run-morning-brief.sh"
   "Personal Reporter digest|0 19 * * *|America/New_York|run-personal-reporter.sh"
-  "GitHub Standards Audit|0 6 1 * *|America/New_York|run-github-audit.sh"
+  "Auditor standards audit|0 6 1 * *|America/New_York|run-auditor.sh"
   "Automation Health|0 11 * * *|America/New_York|run-automation-health.sh"
   "Week Ahead Preview|0 18 * * 0|America/New_York|run-week-ahead.sh"
 )
@@ -165,7 +167,7 @@ make_fixture() { # name [date-for-the-sync-log-mtime]
   if command -v python3 >/dev/null 2>&1; then
     AH_NOW="$(TZ='America/New_York' date -d "$sync_date -1 days 09:00" \
       '+%F %H:%M')"
-    seed_sessions 0
+    seed_sessions 0 0 0
   fi
 }
 
@@ -367,18 +369,18 @@ findings_raw() { # fixture -> raw findings array text
 # Seed the first-seen baseline far in the past so every automation is judged.
 seed_baseline() {
   mkdir -p "$STATE/automation-health"
-  printf '{"firstSeen": {"Sale Watch scan": "2026-11-01", "GitHub Security Issues review": "2026-11-01", "Cyber Security Morning Brief": "2026-11-01", "Weekly Market Wrap": "2026-11-01", "Morning Brief": "2026-11-01", "Personal Reporter digest": "2026-11-01", "GitHub Standards Audit": "2026-11-01", "Automation Health": "2026-11-01", "Week Ahead Preview": "2026-11-01"}, "open": {}, "resolved": []}\n' \
+  printf '{"firstSeen": {"Sale Watch scan": "2026-11-01", "Scanner weekly scan": "2026-11-01", "Cyber Security Morning Brief": "2026-11-01", "Weekly Market Wrap": "2026-11-01", "Morning Brief": "2026-11-01", "Personal Reporter digest": "2026-11-01", "Auditor standards audit": "2026-11-01", "Automation Health": "2026-11-01", "Week Ahead Preview": "2026-11-01"}, "open": {}, "resolved": []}\n' \
     >"$STATE/automation-health/alerts.json"
 }
 
-seed_sessions() { # gf — days since the session's last phone
-  # message ("none" = a non-phone message only; the DB is recreated).
-  # AH_NOW is parsed as Eastern December time (EST, -5), matching the
-  # suite's fixed December clocks.
+seed_sessions() { # aud fix scan — days since each session's last
+  # phone message ("none" = a non-phone message only; the DB is
+  # recreated). AH_NOW is parsed as Eastern December time (EST, -5),
+  # matching the suite's fixed December clocks.
   local db="$HOME_DIR/.local/share/opencode/opencode.db"
   rm -f "$db"
   mkdir -p "$(dirname "$db")"
-  python3 - "$db" "${AH_NOW:-}" "$1" <<'PYEOF'
+  python3 - "$db" "${AH_NOW:-}" "$1" "$2" "$3" <<'PYEOF'
 import datetime, sqlite3, sys
 
 db = sys.argv[1]
@@ -390,7 +392,9 @@ con.execute("create table session_message (id text, session_id text,"
             " time_updated integer, data text)")
 i = 0
 for sid, age in (
-    ("ses_github_fixer", sys.argv[3]),
+    ("ses_auditor", sys.argv[3]),
+    ("ses_fixer", sys.argv[4]),
+    ("ses_scanner", sys.argv[5]),
 ):
     if age == "none":
         ms, data = 0, '{"time":{"created":1},"text":"Scheduled run"}'
@@ -421,13 +425,13 @@ make_fixture healthy-saturday "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-# GitHub Security Issues is Monday-only; its most recent expected day is the
+# Scanner is Monday-only; its most recent expected day is the
 # previous Monday (2026-12-07), so a completed state for that day is healthy.
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check healthy-saturday
@@ -439,11 +443,11 @@ make_fixture missed-brief "$MONDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
 AH_NOW="$MONDAY 11:00"
 run_check missed-brief
@@ -456,16 +460,16 @@ make_fixture second-of-month "$SECOND"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SECOND\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$SECOND\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SECOND\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"2026-12-01\", \"status\": \"completed\"}"
-# GitHub Audit has no state file at all -> missed for 2026-12-01.
+# Auditor has no state file at all -> missed for 2026-12-01.
 AH_NOW="$SECOND 11:00"
 run_check second-of-month
-assert_finding "GitHub Audit judged on the 1st when run on the 2nd" \
-  "automation:github-standards-audit:$FIRST" "$OUT"
+assert_finding "Auditor judged on the 1st when run on the 2nd" \
+  "automation:auditor-standards-audit:$FIRST" "$OUT"
 
 # 4. A completed state carrying lastError (the legacy encoding) is a
 # failure.
@@ -473,27 +477,27 @@ make_fixture legacy-completed-last-error "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\", \"lastError\": \"no GH_TOKEN; not running\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\", \"lastError\": \"no GH_TOKEN; not running\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check legacy-completed-last-error
 assert_finding "completed-with-lastError is a failure" \
-  "automation:github-standards-audit:$FIRST" "$OUT"
+  "automation:auditor-standards-audit:$FIRST" "$OUT"
 
 # 5. Started but never finished.
 make_fixture unfinished "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"started\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check unfinished
@@ -505,11 +509,11 @@ make_fixture unknown-shape "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health '{"weird": true}'
 AH_NOW="$SATURDAY 11:00"
 run_check unknown-shape
@@ -521,11 +525,11 @@ make_fixture dedup "$MONDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$MONDAY 11:00"
 run_check dedup # first run: notify-worthy (exit 10)
@@ -564,11 +568,11 @@ make_fixture canonical-failed "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"failed\", \"lastError\": \"Gmail send failed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check canonical-failed
@@ -584,11 +588,11 @@ make_fixture legacy-shape "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"sent\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check legacy-shape
@@ -601,11 +605,11 @@ make_fixture reminder "$MONDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
 AH_NOW="$MONDAY 11:00"
 run_check reminder # first run records the finding
@@ -629,11 +633,11 @@ make_fixture all-clear "$SUNDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
 AH_NOW="$SUNDAY 11:00"
 run_check all-clear
@@ -646,7 +650,7 @@ email_out="$(
   "$CHECKER" --print-email 2>/dev/null
 )"
 assert_contains "all-clear subject" "All clear, week of December 13" "$email_out"
-assert_contains "all-clear lists every automation" "GitHub Standards Audit" "$email_out"
+assert_contains "all-clear lists every automation" "Auditor standards audit" "$email_out"
 assert_contains "all-clear lists timers" "reboot-window.timer" "$email_out"
 assert_contains "all-clear lists the Files Sync result" "Files Sync" "$email_out"
 
@@ -657,11 +661,11 @@ seed_baseline
 mkdir -p "$STATE/automation-health"
 printf '{"weekly_all_clear": false}\n' >"$STATE/automation-health/config.json"
 write_state sale-watch "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
 AH_NOW="$SUNDAY 11:00"
 run_check all-clear-off
@@ -673,10 +677,10 @@ make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}" # stale on Monday
 write_state sale-watch "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
 AH_NOW="$MONDAY 11:00"
 state_before="$(cat "$STATE/automation-health/run-state.json")"
@@ -706,10 +710,10 @@ make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state morning-brief "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
 write_state sale-watch "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$MONDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SUNDAY\", \"status\": \"completed\"}"
 AH_NOW="$MONDAY 11:00"
 run_check alert-email
@@ -747,11 +751,11 @@ make_fixture self-guard-fresh "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SATURDAY\", \"status\": \"started\"}"
 printf '[%s 13:00:16 -0500] Automation Health run finished (status 0)\n' "$FRIDAY" \
   >"$STATE/automation-health/run.log"
@@ -767,11 +771,11 @@ make_fixture self-no-log "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SATURDAY\", \"status\": \"started\"}"
 : >"$STATE/automation-health/run.log"
 AH_NOW="$SATURDAY 11:00"
@@ -785,11 +789,11 @@ make_fixture self-failed-log "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$SATURDAY\", \"status\": \"started\"}"
 printf '[%s 13:00:16 -0500] Automation Health run finished (status 1)\n' "$FRIDAY" \
   >"$STATE/automation-health/run.log"
@@ -804,11 +808,11 @@ make_fixture service-detached "$SATURDAY"
 STUB_OPENCODE_STATE="inactive" make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check service-detached
@@ -821,11 +825,11 @@ make_fixture service-down "$SATURDAY"
 STUB_OPENCODE_STATE="inactive" STUB_DAEMON_PID="" make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check service-down
@@ -838,11 +842,11 @@ make_fixture timer-first-fire-pending "$SATURDAY"
 STUB_MAINT_LAST="" make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check timer-first-fire-pending
@@ -855,11 +859,11 @@ make_fixture timer-wedged "$SATURDAY"
 STUB_MAINT_LAST="" STUB_MAINT_NEXT="" make_stubs "$FIXTURE/bin"
 seed_baseline
 write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+write_state scanner '{"date": "2026-12-07", "status": "completed"}'
 write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
 write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 AH_NOW="$SATURDAY 11:00"
 run_check timer-wedged
@@ -870,11 +874,11 @@ assert_finding "a wedged timer is flagged" \
 # every automation quiet, exactly one files-sync variable is under test.
 fs_seed_healthy() {
   write_state sale-watch "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-  write_state github-security '{"date": "2026-12-07", "status": "completed"}'
+  write_state scanner '{"date": "2026-12-07", "status": "completed"}'
   write_state cyber-security-brief "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
   write_state weekly-market-wrap "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
   write_state morning-brief "{\"date\": \"$SATURDAY\", \"status\": \"completed\"}"
-  write_state github-audit "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
+  write_state auditor "{\"date\": \"$FIRST\", \"status\": \"completed\"}"
   write_state automation-health "{\"date\": \"$FRIDAY\", \"status\": \"completed\"}"
 }
 fs_write_state() { # json
@@ -1289,13 +1293,13 @@ make_fixture pc-expired "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 35
+seed_sessions 5 35 5
 AH_NOW="$SATURDAY 11:00"
 run_check pc-expired
 assert_finding "an expired push callback is flagged" \
-  "push-callback:ses_github_fixer:age" "$OUT"
+  "push-callback:ses_fixer:age" "$OUT"
 assert_contains "an expired push callback is critical" \
-  '"id":"push-callback:ses_github_fixer:age","severity":"critical"' \
+  '"id":"push-callback:ses_fixer:age","severity":"critical"' \
   "$(findings_raw)"
 
 # 44. Push callbacks: 25-29 days warns without escalating.
@@ -1303,13 +1307,13 @@ make_fixture pc-near "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 27
+seed_sessions 5 5 27
 AH_NOW="$SATURDAY 11:00"
 run_check pc-near
 assert_finding "a near-expiry push callback warns" \
-  "push-callback:ses_github_fixer:age" "$OUT"
+  "push-callback:ses_scanner:age" "$OUT"
 assert_contains "a 27-day push callback stays a warning" \
-  '"id":"push-callback:ses_github_fixer:age","severity":"warning"' \
+  '"id":"push-callback:ses_scanner:age","severity":"warning"' \
   "$(findings_raw)"
 
 # 45. Push callbacks: a recent phone message stays quiet.
@@ -1317,7 +1321,7 @@ make_fixture pc-fresh "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 5
+seed_sessions 5 5 5
 AH_NOW="$SATURDAY 11:00"
 run_check pc-fresh
 assert_absent_finding "a recent push callback stays quiet" \
@@ -1331,7 +1335,7 @@ make_fixture pc-unknown "$SATURDAY"
 make_stubs "$FIXTURE/bin"
 seed_baseline
 fs_seed_healthy
-seed_sessions 1
+seed_sessions none 1 1
 AH_NOW="$SATURDAY 11:00"
 run_check pc-unknown
 assert_absent_finding "an undated push callback stays out of the findings" \

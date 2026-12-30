@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC1091  # the config vars below feed the sourced run-common.sh
-# GitHub Standards Audit monthly runner — invokes the github-audit skill
-# headlessly. Lives in this repo; the OpenCode automation references it
-# through ~/.dotfiles_path. The runner's state gate makes a repeat run a
+# Auditor monthly runner — invokes the auditor agent headlessly.
+# Lives in this repo; the OpenCode automation references it through
+# ~/.dotfiles_path. The runner's state gate makes a repeat run a
 # fast no-op after a successful audit; the monthly audit
 # touches every repository, so it gets a longer cap than the dailies.
+#
+# Every run continues the dedicated ses_auditor session, created in
+# the Projects directory. Garret opens it in the OpenCode mobile app
+# and sends one message from the phone, which attaches the push
+# callback the failure alert needs (it expires after 30 days; message
+# the session from the phone again to renew).
 set -euo pipefail
 
-state_dir="$HOME/.local/state/github-audit"
-run_name="GitHub Standards Audit"
-skill="github-audit"
-prompt="@github-audit Run this month's standards audit."
+state_dir="$HOME/.local/state/auditor"
+run_name="Auditor"
+agent="auditor"
+session="ses_auditor"
+prompt="Scheduled Auditor run. Run this month's standards audit exactly as your instructions specify."
 run_timeout=3600
 
 # gh authenticates with GH_TOKEN first, so translate the provisioned

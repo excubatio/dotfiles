@@ -132,14 +132,15 @@ Contribution and automation notes for agents live in [`AGENTS.md`](./AGENTS.md).
   for Grok Bot routines, kept separate from `config/opencode/scripts/` so server
   provisioning ignores them; see
   [config/grok-bot/README.md](./config/grok-bot/README.md)).
-- **OpenCode** — `config/opencode/` (AI agent config; config tree, skills, and
-  scheduled-skill usage in
+- **OpenCode** — `config/opencode/` (AI agent config; config tree, agents,
+  skills, and scheduled-usage in
   [config/opencode/README.md](./config/opencode/README.md); Google Workspace
   MCP setup in [docs/opencode/README.md](./docs/opencode/README.md)). Work
   machines link the `opencode.work.jsonc` variant (see
-  [Work machines](#work-machines)). Global skills live in
-  `config/opencode/skills/` (`github-audit`, `github-security-issues`,
-  `resolve-issue`, `automation-health`, and the pinned [obsidian-skills] submodule). Consumers fetch the pinned
+  [Work machines](#work-machines)). The scheduled agents (`auditor`,
+  `fixer`, `scanner`) live in `config/opencode/agents/`; the global skills
+  live in `config/opencode/skills/` (`resolve-issue`, `automation-health`,
+  and the pinned [obsidian-skills] submodule). Consumers fetch the pinned
   skills with `git submodule update --init --recursive`; maintainers bump it
   intentionally (the `ups` alias) and commit the new pointer.
 
