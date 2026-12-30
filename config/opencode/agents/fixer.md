@@ -108,8 +108,9 @@ Semgrep scan` issues bundling each repository's critical and high
    comment on the matched line. Say which you believe it is in the
    option text; Garret overrules you by picking anyway.
 3. **Rank** the survivors in this fixed order: security issues first —
-   Scanner Semgrep criticals, then Semgrep highs and alert issues —
-   then low severity, then 1–2-file or single-bump fixes, then issues
+   the Scanner's critical Semgrep findings, then its highs and alert
+   issues — then low severity, then 1–2-file or single-bump fixes, then
+   issues
    needing no design decision. Offered options are low-hanging fruit
    only — one-line or few-file fixes, security fixes and
    suppressions, docs/community-file updates, and unit tests

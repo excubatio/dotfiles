@@ -105,7 +105,7 @@ so nothing here may depend on asking. Follow these fixed steps:
    aggregated findings to
    /home/garret/.local/state/scanner/semgrep-findings.json. Its stdout
    summarizes the run. If the script exits non-zero, or the findings
-   file is missing or unparseable, the scan failed: write the state
+   file is missing or unparsable, the scan failed: write the state
    file `failed` with `lastError`, send the failure push (step 10),
    and stop. Problems the report itself records — sync failures the
    script already re-verified as out of scope, missing local clones,
