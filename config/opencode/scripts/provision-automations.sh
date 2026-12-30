@@ -70,11 +70,7 @@ done
 # Automations removed from the spec or renamed; provisioning deletes
 # any still live so an old schedule stops firing (idempotent). Prune
 # a name from this list once the deletion has been confirmed.
-retired=(
-  "GitHub Security Issues review"
-  "GitHub Standards Audit"
-  "GitHub Fixer daily fixes"
-)
+retired=()
 for name in "${retired[@]}"; do
   id="$(jq -r --arg name "$name" \
     '[.[] | select(.name == $name)][0].id // empty' <<<"$existing")"
