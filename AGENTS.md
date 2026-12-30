@@ -29,8 +29,8 @@ metadata, CI and quality, and exceptions.
 - **Before finishing**, confirm the work satisfies the
   [verification](https://github.com/excubatio/github-standards/blob/master/verification.md)
   standard and that local checks pass.
-- For a full compliance review, use the `github-audit` skill, which audits a repository
-  against these standards and reports numbered findings.
+- For a full compliance review, run the Auditor agent (`config/opencode/agents/auditor.md`),
+  which audits a repository against these standards and reports numbered findings.
 
 ## Before you finish
 

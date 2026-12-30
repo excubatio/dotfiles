@@ -13,14 +13,6 @@ and how a scheduled skill runs.
 
 ## Skills
 
-- **`github-security-issues`** — weekly review of GitHub security alerts
-  across all non-archived `excubatio` repos; files and maintains one
-  tracking issue per alert (documented below).
-- **`github-audit`** — monthly audit of all owned GitHub repositories
-  against
-  [excubatio/github-standards](https://github.com/excubatio/github-standards),
-  filing one `YYYY-MM-DD Standards Audit` issue per repository with
-  findings (documented below).
 - **`automation-health`** — daily watchdog that checks every scheduled
   OpenCode automation and the server itself, emailing
   `garret.patten@proton.me` only when something is wrong (documented
@@ -31,25 +23,51 @@ and how a scheduled skill runs.
 
 ## Agents
 
+The agent set was rebuilt around three agents on 2026-12-30: the
+**Auditor** (the github-audit skill converted to an agent), the
+**Fixer** (the GitHub Fixer renamed), and the **Scanner** (the
+github-security-issues skill absorbed, plus a new Semgrep routine).
+The two skills were deleted — their routines moved into the agent
+files. The three agents follow one pattern: `permissions` enforce the
+hard rules, the Markdown body is the system prompt with the routine's
+fixed steps, each continues a dedicated session (created by
+`provision-automations.sh` in the Projects directory) that carries the
+push callback its alerts need, and each runs headlessly through its
+runner for the scheduled automation.
+
+- **Auditor** — `agents/auditor.md` keeps Garret's repositories up to
+  the canonical standards in
+  [excubatio/github-standards](https://github.com/excubatio/github-standards):
+  the monthly standards audit (1st of the month, 6:00 AM ET) audits
+  every non-archived `excubatio` repository, files one
+  `YYYY-MM-DD Standards Audit` issue in each repository with findings,
+  and closes every repository's previous open audit issue — compliant
+  repositories with a closing comment. It never fixes anything: no
+  PRs, no commits, no pushes (permission-denied); filing the issues is
+  the entire deliverable.
+- **Fixer** — `agents/fixer.md` (the GitHub Fixer, recreated from the
+  Grok Bot "Coder") resolves GitHub security and quality issues across
+  Garret's repos: the daily choice-first **Daily Fixes** routine
+  documented in Scheduled usage below, plus general fixing on request.
+  It triages the Scanner's critical and high Semgrep findings — a true
+  positive offers the rule's remediation, a likely false positive
+  offers suppression (a PR adding `# nosemgrep` annotations with
+  justifications). Its `permissions` enforce the hard rules — merging,
+  closing issues, touching secrets, deleting a repo, force-pushing,
+  and pushing to the common default branches all denied.
+- **Scanner** — `agents/scanner.md` runs Garret's weekly security scan
+  (Mondays 5:00 AM ET), documented in detail below: the deterministic
+  Semgrep OWASP Top 10 sweep across his synced repositories plus the
+  GitHub security alert review, filing the alert tracking issues and
+  the `YYYY-MM-DD Semgrep scan` issues the Fixer later triages. It
+  never fixes or judges findings — remediation and suppression are the
+  Fixer's, closing alert tracking issues is Garret's.
+
 The Note Taker agent managed Garret's Obsidian vault (`$HOME/Notes`)
 and his Notion workspace. It was removed on 2026-12-29 — its duties
 migrated back to Grok Bot — and the `Note Taker standards check`
 automation, the dedicated `ses_note_taker` session, and the
 `note-taker` state directory went with it.
-
-`agents/github-fixer.md` defines Garret's **GitHub Fixer** agent,
-recreated from the Grok Bot "Coder" (its original name). It resolves
-GitHub security and quality issues across his repos: the daily
-choice-first **Daily Fixes** routine documented in Scheduled usage
-below, plus general fixing on request. Its `permissions` enforce the
-hard rules — merging, closing issues, touching secrets, deleting a
-repo, force-pushing, and pushing to the common default branches all
-denied — and the Markdown body is the system prompt with the rest of
-the rules, the routine's fixed steps, the after-pick fix flow, and the
-state file contract. `scripts/run-github-fixer.sh` runs it headlessly
-for the `GitHub Fixer daily fixes` automation, continuing the dedicated
-`ses_github_fixer` session in the Projects directory — the session
-Garret picks issues in, from the OpenCode mobile app or anywhere.
 
 The Gmail routines were the **Gmail Manager** agent's until the weekday
 recruiter sweep left it on 2026-12-20 (Grok Bot owns it again) and the
@@ -64,26 +82,49 @@ after adding an agent file, replace the symlink —
 `ln -sfn "$DOTFILES/config/opencode/agents" ~/.config/opencode/agents`
 — or restart the service, so the daemon picks it up.
 
-## GitHub Security Issues
+## Scanner security routine
 
-`skills/github-security-issues/` replaces the former GitHub Security Issues
-Grok Bot. Each run reviews open code scanning, Dependabot, and secret
-scanning alerts on every non-archived `excubatio` repo and files or
-updates one well-scoped issue per alert, keeping the issue set accurate so
-alerts are never tracked twice.
+The Scanner agent (created from the former GitHub Security Issues
+skill in the 2026-12-30 agent overhaul) runs the weekly security scan
+every Monday at 5:00 AM ET, in two parts.
 
-Each issue carries the severity, affected file or package, a link to the
-alert, concrete remediation steps, and the **earliest fix date** under
-Garret's dependency cooldown (his Dec 5, 2026 rule: a minimum release age —
-currently 7 days, e.g. `.npmrc` `min-release-age=7` — before a new package
-version can be installed; dependency issues always show the date the
-recommended version becomes installable). Related Dependabot alerts for the
-same package share one issue. Secrets are never quoted in issues — alert
-links only — labels come only from labels that already exist in each repo,
-and the routine never closes issues, opens PRs, or dismisses alerts; it
-files and maintains issues only. Each Monday it also comments on any open
-tracking issue whose referenced alerts are now all fixed or dismissed,
-saying the alerts are resolved; closing those issues stays with Garret.
+**GitHub alert review.** Each run reviews open code scanning,
+Dependabot, and secret scanning alerts on every non-archived
+`excubatio` repo and files or updates one well-scoped tracking issue
+per alert, keeping the issue set accurate so alerts are never tracked
+twice. Each issue carries the severity, affected file or package, a
+link to the alert, concrete remediation steps, and the **earliest fix
+date** under Garret's dependency cooldown (his Dec 5, 2026 rule: a
+minimum release age — currently 7 days, e.g. `.npmrc`
+`min-release-age=7` — before a new package version can be installed;
+dependency issues always show the date the recommended version becomes
+installable). Related Dependabot alerts for the same package share one
+issue. Secrets are never quoted in issues — alert links only — labels
+come only from labels that already exist in each repo, and the routine
+never closes alert tracking issues, opens PRs, or dismisses alerts; it
+files and maintains them only, commenting on any open tracking issue
+whose referenced alerts are now all fixed or dismissed (closing stays
+with Garret).
+
+**Semgrep OWASP Top 10 sweep.** Each run executes the deterministic
+`security-scripts/semgrep-scan-all.sh` from the
+[system-scripts](https://github.com/excubatio/system-scripts) clone at
+`~/Projects/system-scripts`: it syncs every repository
+(`npm run git:sync-all`), scans each non-archived `excubatio`
+repository (`m11s`, the work repository, excluded) with Semgrep's
+`p/owasp-top-ten` ruleset, and writes the aggregated findings to
+`~/.local/state/scanner/semgrep-findings.json`. The Scanner (on the
+automation flash model) classifies the findings mechanically —
+`CRITICAL` is Critical, `HIGH` is High, and a legacy `ERROR` finding
+is in scope when its rule metadata carries `HIGH` impact (Critical
+when likelihood is also `HIGH`, otherwise High); `MEDIUM`, `WARNING`,
+`LOW`, and `INFO` are counted but never filed — and files exactly one
+`YYYY-MM-DD Semgrep scan` issue per repository with in-scope findings,
+closing that repository's previous open scan issue first (a now-clean
+repository's old issue closes with a "clean as of" comment). Judging
+whether a critical or high finding is a true or false positive — and
+whether it gets remediated or suppressed — belongs to the Fixer's
+daily fixes, never the Scanner.
 
 ## Automation Health
 
@@ -227,7 +268,8 @@ and the next healthy run delivers the undelivered alert.
 
 ## Scheduled usage
 
-These skills run headlessly on the home server from OpenCode automations
+These routines — skills and agents alike — run headlessly on the home
+server from OpenCode automations
 (shell actions scheduled in the OpenCode service database, outside this
 repo). The machine source of truth for the schedule is the `spec=(...)`
 array in `scripts/provision-automations.sh`; this section is its human
@@ -236,12 +278,14 @@ scripts in this repo through `~/.dotfiles_path` so they keep working
 wherever the clone sits.
 
 Every runner shares one scaffolding library, `scripts/run-common.sh`
-(sourced by each `run-*.sh`), which invokes the model like this:
+(sourced by each `run-*.sh`), which invokes the model like this (the
+agent runners add `--agent`/`--session`):
 
 ```sh
 timeout --kill-after=2m "$run_timeout" opencode run \
   --auto --model opencode-go/glm-5.3-flash \
-  "@github-security-issues Run this week's GitHub security issues review."
+  --agent scanner --session ses_scanner \
+  "Scheduled Scanner run. Run this week's security scan exactly as your instructions specify."
 ```
 
 - **Bash-side gate** — a repeat run reads the state file itself in bash
@@ -256,7 +300,8 @@ timeout --kill-after=2m "$run_timeout" opencode run \
   `@skill` mention, a missing state write) is caught immediately and
   the Automation Health watchdog reports the day.
 - **Hard cap** — every runner caps its `opencode run` at 30 minutes (60
-  for the monthly standards audit and the GitHub Fixer). A run that hits
+  for the monthly standards audit, the Fixer, and the Scanner). A run
+  that hits
   the cap is killed, logs `run finished
 (status 124)`, and releases the runner's flock;
   the Automation Health watchdog then reports the timed-out day as a
@@ -270,16 +315,24 @@ timeout --kill-after=2m "$run_timeout" opencode run \
   (one generation back), and the starting/finished line pair is
   guaranteed on every exit path.
 
-- GitHub Security Issues runs on Mondays at 5:00 AM ET, done before
-  GitHub Fixer's 8 AM Daily Fixes.
-- GitHub Fixer runs daily at 8:00 AM ET; the runner's state gate makes
+- Scanner runs on Mondays at 5:00 AM ET, done before the Fixer's 8 AM
+  Daily Fixes so the week's new security issues are already candidates.
+  The runner's state gate makes a repeat run a no-op after a completed
+  day, and a failed run records the day failed and sends a phone push.
+  The run never judges or fixes anything: it executes the scan script
+  (sync + Semgrep sweep), reviews the GitHub alerts, and files the
+  issues — alert tracking issues plus one `YYYY-MM-DD Semgrep scan`
+  issue per repository with critical or high findings, superseding the
+  previous week's.
+- Fixer runs daily at 8:00 AM ET; the runner's state gate makes
   a repeat run a no-op
   after a completed day, and a failed run records the day failed and
   sends a phone push. The run is choice-first: it vets, ranks,
-  and reports 3–5 options only — Garret picks in the session, and only
+  and reports 3–5 options only — plus a short phone push with the
+  headlines each morning — and Garret picks in the session; only
   then does the agent fix and open a PR (never merge).
-- GitHub Standards Audit runs the 1st of every month at 6:00 AM ET;
-  the skill's run-state guard keeps a repeat run from
+- Auditor runs the 1st of every month at 6:00 AM ET;
+  the agent's run-state guard keeps a repeat run from
   doing the audit twice. Instead of printing a findings report, it
   files one `YYYY-MM-DD Standards Audit` issue in each repository with
   findings and closes every repository's previous open audit issue —
@@ -384,7 +437,7 @@ Health runner's own state adds `outcome` (`ok`
 for a silent healthy day, `alerted` for an emailed one, `failed` when
 the fallback ran) and `attempts` (state writes per day; the backstop
 re-run after an unfinished day is what trips the fallback); the
-GitHub Fixer agent adds `notes`
+Fixer agent adds `notes`
 and appends
 the same record to `history.jsonl` alongside the state file.
 
