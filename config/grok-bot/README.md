@@ -100,6 +100,19 @@ All Grok Bot routines standardize on one JSON state schema managed via
   `gh api` to list `excubatio` profile metadata, public repos, and `garretpatten.com` commits
   since the last review.
 
+### Genealogy Repo Sync (Genealogist)
+
+- **`scripts/genealogy-repo-filter.py`** — Filters canonical verified GEDCOMs (obfuscating living
+  individuals as `Living /Private/` stubs while preserving `SEX` and `FAMS`/`FAMC` links and
+  stripping marriage events for living spouses), sourced `records/`, `media/`, and
+  `ancestry-archive/` (deceased-only, excluding 1940+ censuses, directories, public records,
+  voter lists, obituaries, funeral home records, yearbooks, and any item referencing living
+  people or sensitive patterns), writes an out-of-repo exclusion CSV, and runs a privacy audit.
+- **`scripts/genealogy-repo-sync.sh`** — Idempotent wrapper that fast-forward pulls the local
+  `family-tree` clone, runs `genealogy-repo-filter.py`, stages changes (with Git LFS for images
+  and binary documents), and creates an SSH-signed commit on `master` and pushes only when
+  tracked content changed (supports `--dry-run`).
+
 ## Routine Invocation Pattern
 
 Routines pull the latest scripts before running and fall back to doing the step directly if the
