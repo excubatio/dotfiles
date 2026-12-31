@@ -13,7 +13,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib.common import DEFAULT_VAULT, parse_date, print_json, run_markdownlint
 
-DEFAULT_LOG = Path("/home/box/Notes/Computers/AI/Agents/Personal Reporter/reported.md")
+DEFAULT_LOG = Path("/home/box/Notes/Computers/AI/Agents/Reporter/reported.md")
 ENTRY_RE = re.compile(
     r"^(\d{4}-\d{2}-\d{2})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*<?(https?://[^>\s]+)>?\s*$"
 )
