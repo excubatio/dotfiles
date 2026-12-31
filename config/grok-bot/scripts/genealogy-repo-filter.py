@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -460,6 +461,18 @@ def filter_gedcom(
 
     dropped_obje_xrefs: set[str] = set()
     for oxref, orec in obje_by_xref.items():
+        manual_reason = manual_gedcom_object(orec)
+        if manual_reason:
+            dropped_obje_xrefs.add(oxref)
+            exclusions.append(
+                {
+                    "category": "gedcom_obje_dropped",
+                    "source": f"{src_path.name}:{oxref}",
+                    "subject": oxref,
+                    "reason": manual_reason,
+                }
+            )
+            continue
         titles = " ".join(val for _l, _x, tag, val in orec["lines"] if tag == "TITL")
         if not titles:
             continue
@@ -748,7 +761,11 @@ def filter_ancestry_archive(
                 by = extract_min_year(row.get("birth_year"))
                 dy = extract_min_year(row.get("death_year"))
                 name_hit = check_sensitive_text(name, living_name_patterns, extra_term_patterns)
-                if pid in ged_living_pids:
+                manual_reason = MANUAL.person(side, pid)
+                if manual_reason:
+                    is_dec = False
+                    reason = manual_reason
+                elif pid in ged_living_pids:
                     is_dec = False
                     reason = "classified_living_in_verified_gedcom"
                 elif name_hit is not None:
@@ -1126,6 +1143,211 @@ def audit_repo(
     return hits
 
 
+class ManualExclusions:
+    """Private, persistent list of people, folders, and files never to publish."""
+
+    def __init__(self) -> None:
+        self.entries: list[tuple[str, str, str]] = []
+
+    def load(self, path: Path) -> None:
+        with path.open("r", encoding="utf-8-sig", newline="") as fh:
+            reader = csv.DictReader(fh)
+            if reader.fieldnames != ["type", "value", "reason"]:
+                raise SystemExit(f"Invalid manual exclusion file header: {path}")
+            for row in reader:
+                typ = (row.get("type") or "").strip()
+                val = (row.get("value") or "").strip()
+                reason = (row.get("reason") or "").strip() or "possibly_living_person"
+                if typ not in {"person", "folder", "item", "file"} or not val:
+                    raise SystemExit(f"Invalid manual exclusion entry in {path}")
+                if typ == "person":
+                    side, sep, pid = val.partition(":")
+                    if side not in {"buff", "patten"} or not sep or not pid:
+                        raise SystemExit(f"Invalid manual person exclusion in {path}")
+                else:
+                    parts = val.rstrip("/").split("/")
+                    if parts[0] not in MANAGED_SUBDIRS or ".." in parts or "." in parts:
+                        raise SystemExit(f"Invalid manual exclusion path in {path}")
+                    val = val.rstrip("/")
+                self.entries.append((typ, val, f"manual_exclusion:{reason}"))
+
+    def person(self, side: str, pid: str) -> str | None:
+        for typ, val, reason in self.entries:
+            if typ == "person" and val == f"{side}:{pid}":
+                return reason
+        return None
+
+    def match(self, rel: str) -> str | None:
+        parts = rel.split("/")
+        if len(parts) >= 4 and parts[0] == "ancestry-archive" and parts[2] == "people":
+            reason = self.person(parts[1], parts[3].rsplit("_", 1)[-1])
+            if reason:
+                return reason
+        path = Path(rel)
+        stem = str(path.with_suffix(""))
+        for typ, val, reason in self.entries:
+            if typ == "folder" and (rel == val or rel.startswith(val + "/")):
+                return reason
+            if typ == "item" and stem == val:
+                return reason
+            if typ == "file" and rel == val:
+                return reason
+        return None
+
+
+MANUAL = ManualExclusions()
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def apply_manual_exclusions(
+    source_dir: Path,
+    repo_dir: Path,
+    exclusions: list[dict],
+    rec_media_stats: dict,
+    ancestry_stats: dict,
+) -> None:
+    """Remove listed files and byte-identical copies of excluded binary files."""
+    if not MANUAL.entries:
+        return
+
+    def files_under(root: Path) -> list[Path]:
+        out: list[Path] = []
+        for sub in MANAGED_SUBDIRS:
+            base = root / sub
+            if base.is_dir():
+                out.extend(p for p in base.rglob("*") if p.is_file())
+        return out
+
+    binary_sizes: dict[int, set[str]] = defaultdict(set)
+    for fp in files_under(source_dir):
+        rel = fp.relative_to(source_dir).as_posix()
+        if fp.suffix.lower() in LFS_EXTENSIONS and MANUAL.match(rel):
+            binary_sizes[fp.stat().st_size].add(file_sha256(fp))
+
+    published = files_under(repo_dir)
+    remove: dict[Path, str] = {}
+    for fp in published:
+        rel = fp.relative_to(repo_dir).as_posix()
+        reason = MANUAL.match(rel)
+        if reason:
+            remove[fp] = reason
+        elif fp.suffix.lower() in LFS_EXTENSIONS:
+            size = fp.stat().st_size
+            if size in binary_sizes and file_sha256(fp) in binary_sizes[size]:
+                for sibling in fp.parent.glob("*"):
+                    if sibling.is_file() and sibling.stem == fp.stem:
+                        remove[sibling] = "manual_exclusion:duplicate_of_excluded_file"
+
+    for fp in sorted(remove):
+        rel = fp.relative_to(repo_dir).as_posix()
+        stats = ancestry_stats if rel.startswith("ancestry-archive/") else rec_media_stats
+        if not rel.startswith("gedcom/"):
+            stats["files_included"] -= 1
+            stats["files_excluded"] += 1
+            if fp.suffix.lower() in LFS_EXTENSIONS:
+                stats["lfs_bytes"] -= fp.stat().st_size
+            if fp.suffix.lower() in {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff"}:
+                stats["images_included"] -= 1
+        fp.unlink()
+        exclusions.append(
+            {
+                "category": "manual_file_excluded",
+                "source": rel,
+                "subject": fp.parent.name,
+                "reason": remove[fp],
+            }
+        )
+
+    # Remove index rows for manually excluded people, including CSV-only rows.
+    for side in ("buff", "patten"):
+        for name in ("people.csv", "manifest.csv"):
+            index = repo_dir / "ancestry-archive" / side / name
+            if not index.is_file():
+                continue
+            with index.open("r", encoding="utf-8-sig", newline="") as fh:
+                reader = csv.DictReader(fh)
+                fields = reader.fieldnames or []
+                rows = list(reader)
+            kept = [r for r in rows if not MANUAL.person(side, (r.get("person_id") or "").strip())]
+            if len(kept) != len(rows):
+                with index.open("w", encoding="utf-8", newline="") as fh:
+                    writer = csv.DictWriter(fh, fieldnames=fields)
+                    writer.writeheader()
+                    writer.writerows(kept)
+
+    for side in ("buff", "patten"):
+        people = repo_dir / "ancestry-archive" / side / "people"
+        if people.is_dir():
+            for folder in people.iterdir():
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+
+
+def audit_manual_exclusions(repo_dir: Path) -> list[dict]:
+    hits: list[dict] = []
+    for sub in MANAGED_SUBDIRS:
+        base = repo_dir / sub
+        if not base.is_dir():
+            continue
+        for fp in sorted(base.rglob("*")):
+            if not fp.is_file():
+                continue
+            rel = fp.relative_to(repo_dir).as_posix()
+            reason = MANUAL.match(rel)
+            if reason:
+                hits.append({"file": rel, "where": "path", "reason": reason})
+            elif fp.suffix.lower() == ".ged":
+                for rec in parse_gedcom(fp):
+                    if rec["tag"] == "OBJE" and manual_gedcom_object(rec):
+                        hits.append(
+                            {
+                                "file": rel,
+                                "where": "gedcom_object",
+                                "reason": "manual_exclusion",
+                            }
+                        )
+    for side in ("buff", "patten"):
+        for name in ("people.csv", "manifest.csv"):
+            index = repo_dir / "ancestry-archive" / side / name
+            if index.is_file():
+                with index.open("r", encoding="utf-8-sig", newline="") as fh:
+                    for row in csv.DictReader(fh):
+                        reason = MANUAL.person(side, (row.get("person_id") or "").strip())
+                        if reason:
+                            hits.append(
+                                {
+                                    "file": index.relative_to(repo_dir).as_posix(),
+                                    "where": "index",
+                                    "reason": reason,
+                                }
+                            )
+    return hits
+
+
+def manual_gedcom_object(rec: dict) -> str | None:
+    for _lvl, _x, tag, val in rec["lines"]:
+        if tag == "FILE":
+            value = val.strip().replace(chr(92), "/")
+            for sub in MANAGED_SUBDIRS:
+                marker = f"/{sub}/"
+                if value.startswith(sub + "/"):
+                    reason = MANUAL.match(value)
+                    if reason:
+                        return reason
+                elif marker in value:
+                    reason = MANUAL.match(sub + "/" + value.split(marker, 1)[1])
+                    if reason:
+                        return reason
+    return None
+
+
 def write_exclusions_csv(path: Path, exclusions: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
@@ -1151,9 +1373,27 @@ def main() -> int:
         default=Path("/home/box/genealogy/repo-sync/sensitive-terms.txt"),
     )
     parser.add_argument(
+        "--manual-exclusions",
+        type=Path,
+        default=None,
+        help="Private CSV of persistent exclusions (default: manual-exclusions.csv "
+        "beside --excluded-csv).",
+    )
+    parser.add_argument(
         "--audit-only", action="store_true", help="Only run privacy audit on --repo-dir."
     )
     args = parser.parse_args()
+
+    manual_path = args.manual_exclusions or args.excluded_csv.parent / "manual-exclusions.csv"
+    if manual_path.resolve() == args.excluded_csv.resolve():
+        parser.error("--manual-exclusions must differ from the output --excluded-csv")
+    if manual_path.is_file():
+        MANUAL.load(manual_path)
+    elif (
+        args.manual_exclusions is not None
+        or manual_path == Path("/home/box/genealogy/repo-sync/manual-exclusions.csv")
+    ):
+        parser.error(f"Manual exclusion file not found: {manual_path}")
 
     cutoff_year = now_et().year - 110
     gedcom_dir = args.source_dir / "gedcom"
@@ -1163,6 +1403,7 @@ def main() -> int:
 
     if args.audit_only:
         hits = audit_repo(args.repo_dir, living_names, extra_terms)
+        hits.extend(audit_manual_exclusions(args.repo_dir))
         print(
             json.dumps(
                 {"audit_passed": len(hits) == 0, "hit_count": len(hits), "hits": hits[:25]},
@@ -1225,9 +1466,14 @@ def main() -> int:
         exclusions,
     )
 
+    apply_manual_exclusions(
+        args.source_dir, args.repo_dir, exclusions, rec_media_stats, ancestry_stats
+    )
+
     write_exclusions_csv(args.excluded_csv, exclusions)
 
     hits = audit_repo(args.repo_dir, living_names, extra_terms)
+    hits.extend(audit_manual_exclusions(args.repo_dir))
 
     total_lfs_bytes = rec_media_stats["lfs_bytes"] + ancestry_stats["lfs_bytes"]
     summary = {
