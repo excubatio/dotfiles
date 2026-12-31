@@ -210,7 +210,7 @@ def extract_docx_text(path: Path) -> str:
                 return ""
             xml = zf.read("word/document.xml").decode("utf-8", errors="replace")
             return re.sub(r"<[^>]+>", " ", xml)
-    except Exception:
+    except (zipfile.BadZipFile, OSError, KeyError):
         return ""
 
 
@@ -996,7 +996,7 @@ def collect_unique_living_first_names(
     living_firsts: set[str] = set()
     deceased_firsts_lower: set[str] = set()
 
-    for _prefix, path in find_newest_verified_gedcoms(gedcom_dir).items():
+    for path in find_newest_verified_gedcoms(gedcom_dir).values():
         for rec in parse_gedcom(path):
             if rec["tag"] == "INDI" and rec["xref"]:
                 is_dec, _r, name, _by, _dy = classify_gedcom_indi(rec, cutoff_year)
