@@ -58,6 +58,14 @@ filter_json="$(
     --sensitive-terms "$SENSITIVE_TERMS"
 )"
 
+# Regenerate the viewer JSON from the filtered GEDCOMs and commit it alongside them.
+CONVERTER="$REPO_DIR/scripts/gedcom-to-json.py"
+if [[ ! -f "$CONVERTER" ]]; then
+  echo "JSON converter not found at $CONVERTER" >&2
+  exit 1
+fi
+python3 "$CONVERTER" --root "$REPO_DIR" >/dev/null
+
 # Stage all changes (including deletions) and check whether anything changed.
 git add -A
 

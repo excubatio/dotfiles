@@ -16,6 +16,9 @@ Privacy rules (conservative):
   non-numeric XREFs are remapped to opaque IDs. Family events (MARR, DIV, etc.)
   are stripped whenever either spouse is living. Media objects or note/citation
   lines referencing living people are dropped or redacted.
+- Living people listed in the opt-in allowlist (living-allowlist.csv) are
+  published in full instead of as placeholders, and are marked "1 _LIVING Y".
+  The allowlist starts empty.
 - In records, media, and Ancestry archives, only items belonging exclusively to
   deceased people are included. Records dated 1940 or later from sensitive
   collections (censuses, directories, public records, voter lists, obituaries,
@@ -236,6 +239,38 @@ def parse_gedcom(path: Path) -> list[dict]:
     return records
 
 
+ALLOWLIST: set[tuple[str, str]] = set()
+ALLOWLIST_NAMES: set[str] = set()
+ALLOWLIST_PIDS: dict[str, set[str]] = defaultdict(set)
+
+
+def norm_xref(xref: str) -> str:
+    return xref.strip().strip("@")
+
+
+def is_opted_in(side: str, xref: str | None) -> bool:
+    return bool(xref) and (side.lower(), norm_xref(xref)) in ALLOWLIST
+
+
+def load_living_allowlist(path: Path) -> None:
+    """Load opt-in living people. Missing file means nobody is opted in."""
+    ALLOWLIST.clear()
+    if not path.is_file():
+        return
+    with path.open("r", encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        if reader.fieldnames != ["tree", "xref", "note"]:
+            raise SystemExit(f"Invalid living allowlist header: {path}")
+        for row in reader:
+            tree = (row.get("tree") or "").strip().lower()
+            xref = norm_xref(row.get("xref") or "")
+            if not tree and not xref:
+                continue
+            if tree not in {"buff", "patten"} or not xref:
+                raise SystemExit(f"Invalid living allowlist entry in {path}")
+            ALLOWLIST.add((tree, xref))
+
+
 def classify_gedcom_indi(rec: dict, cutoff_year: int) -> tuple[bool, str, str, int | None, int | None]:
     name = ""
     birth_year: int | None = None
@@ -382,7 +417,16 @@ def filter_gedcom(
         if rec["tag"] == "INDI" and rec["xref"]:
             is_dec, reason, name, by, dy = classify_gedcom_indi(rec, cutoff_year)
             indi_status[rec["xref"]] = (is_dec, reason, name, by, dy)
-            if not is_dec:
+            if not is_dec and is_opted_in(side, rec["xref"]):
+                exclusions.append(
+                    {
+                        "category": "gedcom_indi_opted_in",
+                        "source": f"{src_path.name}:{rec['xref']}",
+                        "subject": name or rec["xref"],
+                        "reason": "living_allowlist",
+                    }
+                )
+            elif not is_dec:
                 living_xrefs.add(rec["xref"])
                 exclusions.append(
                     {
@@ -418,7 +462,7 @@ def filter_gedcom(
     fam_living_first_names: dict[str, set[str]] = defaultdict(set)
     xref_living_first_names: dict[str, set[str]] = defaultdict(set)
     for xref, (is_dec, _r, _nm, _by, _dy) in indi_status.items():
-        if not is_dec:
+        if not is_dec and not is_opted_in(side, xref):
             continue
         hop1 = adj.get(xref, set())
         hop2 = set(hop1)
@@ -437,7 +481,7 @@ def filter_gedcom(
             first = nb_name.split()[0].strip(".,")
             if len(first) < 3:
                 continue
-            if nb_dec:
+            if nb_dec or is_opted_in(side, nb):
                 deceased_firsts.add(first.lower())
             else:
                 living_firsts.add(first)
@@ -534,6 +578,17 @@ def filter_gedcom(
                 )
                 if changed:
                     redacted_notes_count += 1
+                if is_opted_in(side, xref) and not indi_status[xref][0]:
+                    marked = []
+                    inserted = False
+                    for line in cleaned_lines:
+                        marked.append(line)
+                        if not inserted and line[0] == 1 and line[2] == "SEX":
+                            marked.append((1, None, "_LIVING", "Y"))
+                            inserted = True
+                    if not inserted:
+                        marked.insert(1, (1, None, "_LIVING", "Y"))
+                    cleaned_lines = marked
                 filtered_indi_fam.append({"xref": xref, "tag": "INDI", "lines": cleaned_lines})
                 collect_refs(cleaned_lines)
         elif tag == "FAM" and xref:
@@ -542,6 +597,8 @@ def filter_gedcom(
                 for lvl, _x, t, v in rec["lines"][1:]
                 if lvl == 1 and t in ("HUSB", "WIFE")
             ]
+            # Opted-in living spouses are not in living_xrefs, so their family
+            # events stay unless the other spouse is still a placeholder.
             has_living_spouse = any(sp in living_xrefs for sp in spouses)
             if has_living_spouse:
                 fam_stripped_count += 1
@@ -762,9 +819,13 @@ def filter_ancestry_archive(
                 dy = extract_min_year(row.get("death_year"))
                 name_hit = check_sensitive_text(name, living_name_patterns, extra_term_patterns)
                 manual_reason = MANUAL.person(side, pid)
+                opted = pid in ALLOWLIST_PIDS.get(side, set())
                 if manual_reason:
                     is_dec = False
                     reason = manual_reason
+                elif opted and (name_hit is None or name_hit.split(":", 1)[-1].lower() in {n.lower() for n in ALLOWLIST_NAMES}):
+                    is_dec = True
+                    reason = "living_allowlist"
                 elif pid in ged_living_pids:
                     is_dec = False
                     reason = "classified_living_in_verified_gedcom"
@@ -1013,7 +1074,8 @@ def collect_unique_living_first_names(
     living_firsts: set[str] = set()
     deceased_firsts_lower: set[str] = set()
 
-    for path in find_newest_verified_gedcoms(gedcom_dir).values():
+    for prefix, path in find_newest_verified_gedcoms(gedcom_dir).items():
+        side = prefix.lower()
         for rec in parse_gedcom(path):
             if rec["tag"] == "INDI" and rec["xref"]:
                 is_dec, _r, name, _by, _dy = classify_gedcom_indi(rec, cutoff_year)
@@ -1022,7 +1084,7 @@ def collect_unique_living_first_names(
                 first = name.split()[0].strip(".,")
                 if len(first) < 4:
                     continue
-                if is_dec:
+                if is_dec or is_opted_in(side, rec["xref"]):
                     deceased_firsts_lower.add(first.lower())
                 else:
                     living_firsts.add(first)
@@ -1067,6 +1129,12 @@ def collect_all_living_names(
                 if is_dec:
                     for v in name_variants(name):
                         deceased_names_lower.add(v.lower())
+                elif is_opted_in(side, rec["xref"]):
+                    for v in name_variants(name):
+                        ALLOWLIST_NAMES.add(v)
+                    pid = rec["xref"].strip("@")
+                    if pid.startswith("I") and pid[1:].isdigit():
+                        ALLOWLIST_PIDS[side].add(pid[1:])
                 else:
                     for v in name_variants(name):
                         ged_living_names.add(v)
@@ -1102,6 +1170,10 @@ def collect_all_living_names(
         vl = v.lower()
         if not any(vl in dn for dn in deceased_names_lower):
             all_living.add(v)
+
+    opted_lower = {n.lower() for n in ALLOWLIST_NAMES}
+    if opted_lower:
+        all_living = {n for n in all_living if n.lower() not in opted_lower}
 
     return all_living, ged_living_pids
 
@@ -1380,6 +1452,13 @@ def main() -> int:
         "beside --excluded-csv).",
     )
     parser.add_argument(
+        "--living-allowlist",
+        type=Path,
+        default=None,
+        help="Opt-in CSV of living people to publish in full "
+        "(default: living-allowlist.csv beside --excluded-csv). Missing file means empty.",
+    )
+    parser.add_argument(
         "--audit-only", action="store_true", help="Only run privacy audit on --repo-dir."
     )
     args = parser.parse_args()
@@ -1394,6 +1473,9 @@ def main() -> int:
         or manual_path == Path("/home/box/genealogy/repo-sync/manual-exclusions.csv")
     ):
         parser.error(f"Manual exclusion file not found: {manual_path}")
+
+    allow_path = args.living_allowlist or args.excluded_csv.parent / "living-allowlist.csv"
+    load_living_allowlist(allow_path)
 
     cutoff_year = now_et().year - 110
     gedcom_dir = args.source_dir / "gedcom"
