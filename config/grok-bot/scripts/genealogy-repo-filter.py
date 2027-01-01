@@ -6,10 +6,18 @@ archives from a source directory, writes a privacy-filtered copy into a target
 Git repository, and records all exclusions in an out-of-repo CSV log.
 
 Privacy rules (conservative):
-- A person is deceased only if source data has a death/burial event or death
-  year, OR a birth year more than 110 years before the current year, AND no
-  GEDCOM RESN privacy flag. Everyone else (including people with no dates) is
-  treated as living.
+- A person is deceased if the GEDCOM has no RESN privacy flag and any of these
+  holds (Y = current year):
+  1. a DEAT or BURI record exists (including "1 DEAT Y");
+  2. a birth or baptism year is more than 110 years ago (<= Y-110);
+  3. a marriage year (on the person or their family) is more than 90 years
+     ago (<= Y-90);
+  4. a child was born more than 90 years ago (<= Y-90);
+  5. the person's own birth is unknown and a parent was born more than 130
+     years ago (<= Y-130).
+  Exception: someone with a known birth or baptism after 1930 and no death or
+  burial record stays living. Everyone else, including people with no dates
+  and no qualifying relatives, is treated as living.
 - In filtered GEDCOMs, living individuals are retained as obfuscated stubs
   ("Living /Private/") with sex and FAMS/FAMC links preserved so tree structure
   stays intact; all other facts, notes, sources, and media are stripped, and
@@ -242,6 +250,8 @@ def parse_gedcom(path: Path) -> list[dict]:
 ALLOWLIST: set[tuple[str, str]] = set()
 ALLOWLIST_NAMES: set[str] = set()
 ALLOWLIST_PIDS: dict[str, set[str]] = defaultdict(set)
+# Ancestry person ids (numeric) that the verified GEDCOM classifies as deceased.
+GED_DECEASED_PIDS: dict[str, set[str]] = defaultdict(set)
 
 
 def norm_xref(xref: str) -> str:
@@ -271,7 +281,16 @@ def load_living_allowlist(path: Path) -> None:
             ALLOWLIST.add((tree, xref))
 
 
+BIRTH_EVENT_TAGS = ("BIRT", "BAPM", "CHR", "CHRA")
+LIVING_BIRTH_FLOOR = 1930  # known birth after this year and no death record => living
+
+
 def classify_gedcom_indi(rec: dict, cutoff_year: int) -> tuple[bool, str, str, int | None, int | None]:
+    """Classify one individual from their own record only (legacy own-record rules).
+
+    Kept for callers that have no family context. The living decision for the
+    mirror uses classify_gedcom_file, which adds the relative-based rules.
+    """
     name = ""
     birth_year: int | None = None
     death_year: int | None = None
@@ -311,6 +330,106 @@ def classify_gedcom_indi(rec: dict, cutoff_year: int) -> tuple[bool, str, str, i
     if birth_year is not None and birth_year <= cutoff_year:
         return True, f"born_on_or_before_{cutoff_year}", name, birth_year, death_year
     return False, "no_death_and_not_over_110", name, birth_year, death_year
+
+
+def _event_years(rec: dict, tags: tuple[str, ...]) -> list[int]:
+    """Years on level-2 DATE lines under any level-1 event whose tag is in tags."""
+    out: list[int] = []
+    cur: str | None = None
+    for lvl, _xref, tag, val in rec["lines"][1:]:
+        if lvl == 1:
+            cur = tag
+        elif lvl == 2 and tag == "DATE" and cur in tags:
+            out.extend(extract_all_years(val))
+    return out
+
+
+def classify_gedcom_file(
+    records: list[dict], current_year: int
+) -> dict[str, tuple[bool, str, str, int | None, int | None]]:
+    """Classify every INDI in a parsed GEDCOM, using family links to relatives.
+
+    Returns {xref: (is_deceased, reason, name, birth_year, death_year)}.
+    See the module docstring for the rules.
+    """
+    birth_cut = current_year - 110
+    marriage_cut = current_year - 90
+    parent_cut = current_year - 130
+
+    indis = {r["xref"]: r for r in records if r["tag"] == "INDI" and r["xref"]}
+    fams = {r["xref"]: r for r in records if r["tag"] == "FAM" and r["xref"]}
+
+    own: dict[str, dict] = {}
+    for xref, rec in indis.items():
+        is_dec, reason, name, by, dy = classify_gedcom_indi(rec, birth_cut)
+        birth_years = _event_years(rec, BIRTH_EVENT_TAGS)
+        marr_years = _event_years(rec, ("MARR",))
+        fams_links = [l[3].strip() for l in rec["lines"] if l[0] == 1 and l[2] == "FAMS"]
+        famc_links = [l[3].strip() for l in rec["lines"] if l[0] == 1 and l[2] == "FAMC"]
+        own[xref] = {
+            "legacy": (is_dec, reason, name, by, dy),
+            "birth_years": birth_years,
+            "marr_years": marr_years,
+            "fams": fams_links,
+            "famc": famc_links,
+        }
+
+    def fam_members(fam_xref: str, tags: tuple[str, ...]) -> list[str]:
+        fam = fams.get(fam_xref)
+        if not fam:
+            return []
+        return [l[3].strip() for l in fam["lines"] if l[0] == 1 and l[2] in tags]
+
+    result: dict[str, tuple[bool, str, str, int | None, int | None]] = {}
+    for xref, info in own.items():
+        is_dec, reason, name, by, dy = info["legacy"]
+        if reason == "resn_privacy" or is_dec:
+            result[xref] = (is_dec, reason, name, by, dy)
+            continue
+
+        birth_years = info["birth_years"]
+        new_reason: str | None = None
+
+        # Birth or baptism more than 110 years ago (covers baptisms the legacy rule skips).
+        if birth_years and min(birth_years) <= birth_cut:
+            new_reason = f"born_on_or_before_{birth_cut}"
+
+        # Marriage more than 90 years ago.
+        if new_reason is None:
+            marr = list(info["marr_years"])
+            for f in info["fams"]:
+                if f in fams:
+                    marr.extend(_event_years(fams[f], ("MARR",)))
+            if marr and min(marr) <= marriage_cut:
+                new_reason = f"married_on_or_before_{marriage_cut}"
+
+        # A child born more than 90 years ago.
+        if new_reason is None:
+            kids: list[int] = []
+            for f in info["fams"]:
+                for c in fam_members(f, ("CHIL",)):
+                    if c in indis and c != xref:
+                        kids.extend(_event_years(indis[c], BIRTH_EVENT_TAGS))
+            if kids and min(kids) <= marriage_cut:
+                new_reason = f"child_born_on_or_before_{marriage_cut}"
+
+        # Own birth unknown and a parent born more than 130 years ago.
+        if new_reason is None and not birth_years:
+            parents: list[int] = []
+            for f in info["famc"]:
+                for p in fam_members(f, ("HUSB", "WIFE")):
+                    if p in indis and p != xref:
+                        parents.extend(_event_years(indis[p], BIRTH_EVENT_TAGS))
+            if parents and min(parents) <= parent_cut:
+                new_reason = f"parent_born_on_or_before_{parent_cut}"
+
+        if new_reason is None:
+            result[xref] = (False, "no_evidence_of_death", name, by, dy)
+        elif birth_years and max(birth_years) > LIVING_BIRTH_FLOOR:
+            result[xref] = (False, "born_after_1930_no_death", name, by, dy)
+        else:
+            result[xref] = (True, new_reason, name, by, dy)
+    return result
 
 
 def find_newest_verified_gedcoms(gedcom_dir: Path) -> dict[str, Path]:
@@ -413,9 +532,10 @@ def filter_gedcom(
     living_xrefs: set[str] = set()
     xref_remap: dict[str, str] = {}
 
+    file_status = classify_gedcom_file(records, cutoff_year + 110)
     for rec in records:
         if rec["tag"] == "INDI" and rec["xref"]:
-            is_dec, reason, name, by, dy = classify_gedcom_indi(rec, cutoff_year)
+            is_dec, reason, name, by, dy = file_status[rec["xref"]]
             indi_status[rec["xref"]] = (is_dec, reason, name, by, dy)
             if not is_dec and is_opted_in(side, rec["xref"]):
                 exclusions.append(
@@ -829,6 +949,9 @@ def filter_ancestry_archive(
                 elif pid in ged_living_pids:
                     is_dec = False
                     reason = "classified_living_in_verified_gedcom"
+                elif pid in GED_DECEASED_PIDS.get(side, set()):
+                    is_dec = True
+                    reason = "classified_deceased_in_verified_gedcom"
                 elif name_hit is not None:
                     is_dec = False
                     reason = name_hit
@@ -1076,9 +1199,11 @@ def collect_unique_living_first_names(
 
     for prefix, path in find_newest_verified_gedcoms(gedcom_dir).items():
         side = prefix.lower()
-        for rec in parse_gedcom(path):
+        recs = parse_gedcom(path)
+        file_status = classify_gedcom_file(recs, cutoff_year + 110)
+        for rec in recs:
             if rec["tag"] == "INDI" and rec["xref"]:
-                is_dec, _r, name, _by, _dy = classify_gedcom_indi(rec, cutoff_year)
+                is_dec, _r, name, _by, _dy = file_status[rec["xref"]]
                 if not name or "[" in name:
                     continue
                 first = name.split()[0].strip(".,")
@@ -1123,9 +1248,14 @@ def collect_all_living_names(
 
     for prefix, path in find_newest_verified_gedcoms(gedcom_dir).items():
         side = prefix.lower()
-        for rec in parse_gedcom(path):
+        recs = parse_gedcom(path)
+        file_status = classify_gedcom_file(recs, cutoff_year + 110)
+        for rec in recs:
             if rec["tag"] == "INDI" and rec["xref"]:
-                is_dec, _reason, name, _by, _dy = classify_gedcom_indi(rec, cutoff_year)
+                is_dec, _reason, name, _by, _dy = file_status[rec["xref"]]
+                pid_all = rec["xref"].strip("@")
+                if is_dec and pid_all.startswith("I") and pid_all[1:].isdigit():
+                    GED_DECEASED_PIDS[side].add(pid_all[1:])
                 if is_dec:
                     for v in name_variants(name):
                         deceased_names_lower.add(v.lower())
