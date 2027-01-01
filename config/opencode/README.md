@@ -39,7 +39,7 @@ runner for the scheduled automation.
   the canonical standards in
   [excubatio/github-standards](https://github.com/excubatio/github-standards):
   the monthly standards audit (1st of the month, 6:00 AM ET) audits
-  every non-archived `excubatio` repository, files one
+  every non-archived, non-fork `excubatio` repository, files one
   `YYYY-MM-DD Standards Audit` issue in each repository with findings,
   and closes every repository's previous open audit issue — compliant
   repositories with a closing comment. It never fixes anything: no

@@ -128,8 +128,10 @@ Embedded summary for offline reference:
   security-guardrails, quality-checks) from template, pinned. Linter
   toggles match content. Required checks match enabled jobs exactly.
   Yamllint + Markdownlint/Prettier always on.
-- **Exceptions**: `m11s` fully excluded. `license-verifier` private
-  free-plan limitations (no ruleset, no persistent Dependabot
+- **Exceptions**: `m11s` fully excluded. Forks are out of scope for
+  the audit (upstream-owned history and settings; Garret's standards
+  are enforced by Garret's own repositories). `license-verifier`
+  private free-plan limitations (no ruleset, no persistent Dependabot
   security-updates). Others listed in exceptions.md.
 
 ## Monthly Standards Audit (monthly)
@@ -161,10 +163,11 @@ these fixed steps:
 
    ```sh
    gh repo list excubatio --limit 200 \
-     --json name,isArchived --jq '.[] | select(.isArchived | not) | .name'
+     --json name,isArchived,isFork \
+     --jq '.[] | select(.isArchived | not) | select(.isFork | not) | .name'
    ```
 
-   Exclude `m11s`. Record visibility.
+   Exclude `m11s` and forks. Record visibility.
 
 4. **For each repository (including `github-standards`), verify against
    the standards files using `gh api` / file content checks as
